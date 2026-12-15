@@ -1,0 +1,238 @@
+import os, sys, re, math, json, shutil, subprocess, tempfile, threading, queue, ctypes, unicodedata, uuid
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+
+BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
+CAP = 1_800_000_000
+RESERVE = 32 * 1024**2
+AUDIO = 128
+CREATE = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+def binaries():
+    folders = [BASE, BASE/'ffmpeg'/'bin', Path(getattr(sys,'_MEIPASS',str(BASE)))]
+    if os.name == 'nt':
+        folders += [Path(os.environ.get('LOCALAPPDATA',''))/'Microsoft'/'WinGet'/'Links']
+    for folder in folders:
+        a,b = folder/'ffmpeg.exe',folder/'ffprobe.exe'
+        if a.is_file() and b.is_file(): return str(a),str(b)
+    a,b = shutil.which('ffmpeg'),shutil.which('ffprobe')
+    if a and b: return a,b
+    raise RuntimeError('FFmpeg is missing. Use Install FFmpeg, then restart this app; or place ffmpeg.exe and ffprobe.exe beside it.')
+
+def probe(exe, path):
+    p = subprocess.run([exe,'-v','error','-show_format','-show_streams','-of','json',str(path)],capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=CREATE)
+    if p.returncode: raise RuntimeError('Cannot read video: '+p.stderr[-1200:])
+    return json.loads(p.stdout)
+
+def source_info(data):
+    streams=data.get('streams',[])
+    video=next((s for s in streams if s.get('codec_type')=='video' and not s.get('disposition',{}).get('attached_pic')),None)
+    if not video: raise RuntimeError('No playable video stream found.')
+    audio=next((s for s in streams if s.get('codec_type')=='audio' and s.get('disposition',{}).get('default')),None) or next((s for s in streams if s.get('codec_type')=='audio'),None)
+    duration=float(data.get('format',{}).get('duration') or video.get('duration') or 0)
+    if not math.isfinite(duration) or duration<=0: raise RuntimeError('Video duration is unavailable; cannot safely size the output.')
+    return duration,video,audio
+
+def make_plan(duration, free, mode, chapter_minutes):
+    if not math.isfinite(duration) or duration<=0 or chapter_minutes<0 or mode not in ('MPEG-1','MPEG-2'):
+        raise ValueError('Invalid conversion plan.')
+    maxrate=1800 if mode=='MPEG-2' else 1350
+    budget=free-RESERVE
+    if budget<=0: raise RuntimeError('Not enough free space on the USB.')
+    rate=min(maxrate, math.floor((budget*8/duration/1000/1.12-AUDIO)/10)*10)
+    if rate<350: raise RuntimeError('Not enough space for this movie at a usable quality. Free up space or use a larger stick.')
+    maxseconds=math.floor(CAP*8/((rate+AUDIO)*1000*1.12))
+    if chapter_minutes: maxseconds=min(maxseconds,chapter_minutes*60)
+    n=math.ceil(duration/maxseconds)
+    if n>250: raise RuntimeError('Too many chapters. Select longer chapters or a shorter video.')
+    parts=[(i*maxseconds,min(maxseconds,duration-i*maxseconds)) for i in range(n)]
+    estimate=math.ceil(duration*(rate+AUDIO)*1000/8*1.12)
+    return rate,parts,estimate
+
+def command(ffmpeg,source,out,video,audio,start,duration,rate,mode):
+    m2=mode=='MPEG-2'; w,h=(720,576) if m2 else (352,288)
+    sw,sh=(1024,576) if m2 else (384,288)
+    vf=f"scale=w='max(2,trunc(iw*sar/2)*2)':h=ih,setsar=1,scale={sw}:{sh}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2:black,scale={w}:{h},setsar={'64/45' if m2 else '12/11'},fps=25,format=yuv420p"
+    args=[ffmpeg,'-hide_banner','-loglevel','error','-nostdin','-xerror','-n','-progress','pipe:1','-nostats','-ss',f'{start:.6f}','-i',str(source)]
+    if audio is None: args+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
+    args+=['-map',f"0:{video['index']}",'-map',f"0:{audio['index']}" if audio else '1:a:0','-t',f'{duration:.6f}','-map_metadata','-1','-map_chapters','-1','-sn','-dn','-vf',vf,'-c:v','mpeg2video' if m2 else 'mpeg1video']
+    if m2: args+=['-profile:v','main','-level:v','main']
+    args+=['-b:v',f'{rate}k','-maxrate',f'{min(rate+50,1850 if m2 else 1400)}k','-bufsize','1835k' if m2 else '327k','-g','12','-bf','0','-aspect','16:9' if m2 else '4:3','-c:a','libmp3lame' if m2 else 'mp2','-b:a',f'{AUDIO}k','-ar','48000','-ac','2','-f','vob' if m2 else 'mpeg',str(out)]
+    return args
+
+def validate(ffprobe,path,mode,expected):
+    data=probe(ffprobe,path); duration,v,a=source_info(data); m2=mode=='MPEG-2'
+    if (v.get('codec_name'),v.get('width'),v.get('height')) != (('mpeg2video',720,576) if m2 else ('mpeg1video',352,288)): raise RuntimeError('Output video validation failed.')
+    if not a or a.get('codec_name')!=('mp3' if m2 else 'mp2') or a.get('sample_rate')!='48000' or a.get('channels')!=2: raise RuntimeError('Output audio validation failed.')
+    if a.get('bit_rate') and abs(int(a['bit_rate'])-128000)>2000: raise RuntimeError('Output audio bitrate validation failed.')
+    if m2 and (v.get('profile')!='Main' or v.get('level')!=8): raise RuntimeError('MPEG-2 profile/level validation failed.')
+    if v.get('pix_fmt')!='yuv420p' or (v.get('avg_frame_rate')!='25/1' and v.get('r_frame_rate')!='25/1'): raise RuntimeError('Output pixel format/frame rate validation failed.')
+    if abs(duration-expected)>max(2,expected*.01): raise RuntimeError(f'Output duration mismatch ({duration:.1f} vs {expected:.1f} s).')
+    if path.stat().st_size>CAP: raise RuntimeError('Output exceeded conservative file-size limit. Choose shorter chapters.')
+    return data
+
+def drive_info(root):
+    if os.name!='nt': return None
+    k=ctypes.windll.kernel32
+    if k.GetDriveTypeW(root)!=2: return None
+    label=ctypes.create_unicode_buffer(261); fs=ctypes.create_unicode_buffer(261); serial=ctypes.c_uint32()
+    if not k.GetVolumeInformationW(root,label,261,ctypes.byref(serial),None,None,fs,261): return None
+    try: free=shutil.disk_usage(root).free
+    except OSError: return None
+    return (root, label.value or 'USB', fs.value.upper(), serial.value, free)
+
+def drives():
+    if os.name!='nt': return []
+    return [d for c in 'DEFGHIJKLMNOPQRSTUVWXYZ' if (d:=drive_info(c+':\\'))]
+
+def check_drive(original):
+    d=drive_info(original[0])
+    if not d or d[:4]!=original[:4]: raise RuntimeError('USB was removed or changed. Reconnect and start again.')
+    if d[2] not in ('FAT','FAT16','FAT32'): raise RuntimeError('USB must already be formatted FAT16/FAT32. The app never formats drives.')
+    return d
+
+def safe_name(name):
+    s=unicodedata.normalize('NFKD',name).encode('ascii','ignore').decode()
+    s=re.sub(r'[^A-Za-z0-9 _-]','_',s).strip(' ._')[:65].rstrip(' .') or 'Movie'
+    if re.fullmatch(r'(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])',s): s='Movie_'+s
+    return s
+
+def run_encode(args, seconds, report, cancel):
+    with tempfile.TemporaryFile(mode='w+b') as err:
+        p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=err,text=True,encoding='utf-8',errors='replace',creationflags=CREATE)
+        done=threading.Event()
+        def monitor():
+            while not done.wait(.2):
+                if cancel.is_set():
+                    try: p.terminate()
+                    except OSError: pass
+                    return
+        watcher=threading.Thread(target=monitor,daemon=True); watcher.start()
+        try:
+            for line in p.stdout:
+                if cancel.is_set(): raise RuntimeError('Cancelled.')
+                if line.startswith('out_time_us='):
+                    try: report(max(0,min(1,int(line.split('=')[1])/1e6/seconds)))
+                    except ValueError: pass
+            code=p.wait()
+            if cancel.is_set(): raise RuntimeError('Cancelled.')
+            if code!=0:
+                err.seek(0); raise RuntimeError('FFmpeg conversion failed: '+err.read().decode('utf-8','replace')[-1800:])
+        finally:
+            done.set()
+            if p.poll() is None: p.kill()
+            p.wait(); p.stdout.close(); watcher.join()
+
+def copy_new(src,dest,drive,cancel):
+    d=check_drive(drive)
+    if d[4]<src.stat().st_size+RESERVE: raise RuntimeError('USB has run out of free space.')
+    tmp=dest.parent/('KW_'+uuid.uuid4().hex[:12]+'.tmp')
+    try:
+        with src.open('rb') as r,tmp.open('xb') as w:
+            while True:
+                if cancel.is_set(): raise RuntimeError('Cancelled.')
+                chunk=r.read(1024*1024)
+                if not chunk: break
+                w.write(chunk)
+            w.flush(); os.fsync(w.fileno())
+        check_drive(drive)
+        if cancel.is_set(): raise RuntimeError('Cancelled.')
+        if tmp.stat().st_size!=src.stat().st_size: raise RuntimeError('USB copy size mismatch.')
+        if dest.exists(): raise RuntimeError('Destination already exists; refusing to overwrite.')
+        tmp.rename(dest)
+    finally:
+        if tmp.exists():
+            try:
+                check_drive(drive); tmp.unlink()
+            except (OSError,RuntimeError): pass
+
+class App:
+    def __init__(self,root):
+        self.root=root; root.title('Kenwood USB Movie Converter | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
+        self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]
+        self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
+        f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
+        ttk.Label(f,text='Kenwood USB Movie Converter',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
+        ttk.Label(f,text='Movie file').grid(row=2,column=0,sticky='w',pady=6); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
+        ttk.Label(f,text='USB drive').grid(row=3,column=0,sticky='w',pady=6); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh); self.refreshbtn.grid(row=3,column=2)
+        ttk.Label(f,text='Video profile').grid(row=4,column=0,sticky='w',pady=6); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
+        ttk.Label(f,text='Chapter length').grid(row=5,column=0,sticky='w',pady=6); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
+        self.testbox=ttk.Checkbutton(f,text='Test mode: copy first 60 seconds only',variable=self.test); self.testbox.grid(row=6,column=1,sticky='w',padx=8,pady=8)
+        ttk.Progressbar(f,variable=self.progress,maximum=100).grid(row=7,column=0,columnspan=3,sticky='ew',pady=(15,8)); ttk.Label(f,textvariable=self.status,wraplength=650).grid(row=8,column=0,columnspan=3,sticky='w')
+        buttons=ttk.Frame(f); buttons.grid(row=9,column=0,columnspan=3,sticky='w',pady=18); self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start); self.go.pack(side='left'); self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set); self.stop.pack(side='left',padx=8)
+        self.install=ttk.Button(buttons,text='Install FFmpeg',command=self.install_ffmpeg); self.install.pack(side='left',padx=8)
+        ttk.Label(f,text='Existing files are never overwritten. Play video only when parked.\nSubtitles are not carried over; the default or first audio track is used.').grid(row=10,column=0,columnspan=3,sticky='w')
+        self.refresh(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
+    def install_ffmpeg(self):
+        winget=shutil.which('winget')
+        if not winget:
+            messagebox.showinfo('FFmpeg','Install FFmpeg from https://ffmpeg.org/download.html and place ffmpeg.exe and ffprobe.exe beside this app.'); return
+        if not messagebox.askyesno('Install dependency','Open Windows Package Manager to install Gyan.FFmpeg? Review its prompts, then restart this app.'): return
+        try:
+            subprocess.Popen([winget,'install','--id','Gyan.FFmpeg','--exact','--source','winget'],creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+        except OSError as e: messagebox.showerror('Installation could not start',str(e))
+    def choose(self):
+        p=filedialog.askopenfilename(title='Select a local movie',filetypes=[('All files','*.*')])
+        if p: self.path.set(p)
+    def refresh(self):
+        self.dev=drives(); self.usb['values']=[f'{d[0]}  {d[1]}  |  {d[2]}  |  {d[4]/1e9:.2f} GB free' for d in self.dev]; self.usb.set('')
+        if len(self.dev)==1: self.usb.current(0)
+    def start(self):
+        try:
+            source=Path(self.path.get()); idx=self.usb.current()
+            if not source.is_file(): raise RuntimeError('Choose an existing movie file.')
+            if idx<0: raise RuntimeError('Choose a removable USB drive. Some USB drives report as fixed disks and are intentionally not offered.')
+            drive=check_drive(self.dev[idx]); ff,fp=binaries(); mode=self.mode.get(); test=self.test.get(); chapters={'15 minutes':15,'5 minutes':5,'30 minutes':30,'Whole movie (split if needed)':0}[self.chapter.get()]
+        except Exception as e: messagebox.showerror('Cannot start',str(e)); return
+        if not messagebox.askyesno('Confirm USB',f'Copy new converted files to {drive[0]} ({drive[1]})?\nNo existing files will be erased.'): return
+        self.busy=True; self.cancel.clear(); self.progress.set(0); self.status.set('Reading source video...'); self.toggle(); threading.Thread(target=self.worker,args=(source,drive,ff,fp,mode,test,chapters),daemon=True).start()
+    def toggle(self):
+        for w in (self.entry,self.browse,self.refreshbtn,self.testbox,self.go,self.install): w.configure(state='disabled' if self.busy else 'normal')
+        for w in (self.usb,self.profile,self.ch): w.configure(state='disabled' if self.busy else 'readonly')
+        self.stop.configure(state='normal' if self.busy else 'disabled')
+    def worker(self,source,drive,ff,fp,mode,test,chapters):
+        completed=0
+        try:
+            duration,v,a=source_info(probe(fp,source)); duration=min(duration,60) if test else duration
+            rate,parts,est=make_plan(duration,check_drive(drive)[4],mode,chapters)
+            self.q.put(('status',f'{len(parts)} file(s), {rate} kbps video, budget estimate {est/1e9:.2f} GB.'))
+            base=safe_name(source.stem)+(' TEST' if test else '')
+            root=Path(drive[0]); folder=root/base; i=2
+            while folder.exists(): folder=root/f'{base} ({i})'; i+=1
+            check_drive(drive); folder.mkdir()
+            with tempfile.TemporaryDirectory(prefix='Kenwood_') as td:
+                for i,(start,seconds) in enumerate(parts,1):
+                    if self.cancel.is_set(): raise RuntimeError('Cancelled.')
+                    check_drive(drive); temp=Path(td)/'movie.mpg'
+                    if shutil.disk_usage(td).free<seconds*(rate+AUDIO)*1000/8*1.2+RESERVE: raise RuntimeError('Not enough temporary space on PC.')
+                    self.q.put(('status',f'Encoding part {i}/{len(parts)} at {rate} kbps...'))
+                    run_encode(command(ff,source,temp,v,a,start,seconds,rate,mode),seconds,lambda x:self.q.put(('progress',100*(start+x*seconds)/duration)),self.cancel)
+                    validate(fp,temp,mode,seconds)
+                    self.q.put(('status',f'Copying verified part {i}/{len(parts)} to USB...'))
+                    name=f'{i:03d} {base}.mpg' if len(parts)>1 else base+'.mpg'
+                    copy_new(temp,folder/name,drive,self.cancel); completed+=1; temp.unlink()
+            self.q.put(('done',f'Copied {completed} file(s) to {folder}. Eject the USB safely in Windows.'))
+        except Exception as e: self.q.put(('error',f'{e}\n{completed} completed file(s) were kept. Any created folder may remain.'))
+    def poll(self):
+        try:
+            while True:
+                kind,value=self.q.get_nowait()
+                if kind=='progress': self.progress.set(value)
+                elif kind=='status': self.status.set(value)
+                else:
+                    self.busy=False; self.toggle(); self.status.set(value); self.refresh()
+                    if kind=='done': self.progress.set(100); messagebox.showinfo('Finished',value)
+                    else: messagebox.showerror('Conversion stopped',value)
+        except queue.Empty: pass
+        self.root.after(150,self.poll)
+    def close(self):
+        if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.'); return
+        self.root.destroy()
+
+if __name__=='__main__':
+    root=tk.Tk()
+    if '--smoke-test' in sys.argv:
+        root.withdraw(); App(root); root.update(); root.destroy()
+    else:
+        App(root); root.mainloop()
