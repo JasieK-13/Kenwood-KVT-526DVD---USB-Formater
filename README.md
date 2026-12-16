@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v2.0.1 — floating radio window.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v2.1.0 — centred startup and saved preferences.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v2.1.0 | Centred startup, saved encoding choices, last movie, USB identity, window size and display preferences. |
 | v2.0.1 | Removed Windows title bar, made the area outside the radio transparent and wired OFF OPEN/CLOSE to exit. Drag the top casing to move and the lower-right corner to resize. |
 | v2.0.0 | Complete hand-drawn radio-style interface, with fixed proportions, USB conversion, output details, display setup and help. Same conversion engine. |
 | v1.2.1 | Restored clean alignment, removed boxes around information icons and made help hover-only. FFmpeg status is separate from the fixed-size install button. |
@@ -22,6 +23,10 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 | build-1 / build-2 | Earlier unversioned builds of the same base application; retained for reference. |
 
 See the [full changelog](CHANGELOG.md) for details. The version number is visible inside the radio display and in Windows executable properties.
+
+## Saved preferences
+
+Profile, chapter length, test mode, last movie (if still available), illumination colour, scanlines, brightness and radio size are saved automatically on this PC in %LOCALAPPDATA%\KenwoodConverter\settings.json. Replacing the EXE does not reset them. The radio always opens centred on the primary monitor, on the USB conversion screen. A remembered USB is selected only when a unique matching volume serial, label and filesystem is detected; otherwise choose manually. Conversion never starts automatically and still requires confirmation. Invalid settings fall back to defaults. No settings are uploaded.
 
 ## New look
 

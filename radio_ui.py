@@ -44,7 +44,7 @@ def mix(a,b,t):
 class RadioView:
     def __init__(self,app,version):
         self.app=app; self.root=app.root; self.version=version
-        self.page='usb'; self.accent=PALETTE['Cyan']; self.stripes=True; self.brightness=1.0
+        self.page='usb'; self.accent=PALETTE[app.settings['colour']]; self.stripes=app.settings['scanlines']; self.brightness=app.settings['brightness']
         self.scale=1; self.ox=self.oy=0; self.pending=None; self.windows=[]; self.nav=[]
         self.drag=None
         self.background=configure_window(self.root)
@@ -123,10 +123,10 @@ class RadioView:
         a.install=self.button('Install FFmpeg',a.install_ffmpeg,63,350,120,25)
         self.add(a.help_icon(c,'Install FFmpeg','ffmpeg'),190,353,19,19)
         a.ffmpeg_note=self.add(ttk.Label(c,text='Checking...',style='Radio.TLabel',anchor='w'),217,350,154,25)
-        self.colour_var=tk.StringVar(value='Cyan')
+        self.colour_var=tk.StringVar(value=a.settings['colour'])
         colour=self.add(ttk.Combobox(c,textvariable=self.colour_var,values=list(PALETTE),state='readonly',font=self.font,style='Radio.TCombobox'),405,100,205,29,'setup')
         colour.bind('<<ComboboxSelected>>',lambda e:self.change_colour())
-        self.scan_var=tk.BooleanVar(value=True)
+        self.scan_var=tk.BooleanVar(value=a.settings['scanlines'])
         self.add(ttk.Checkbutton(c,text='Enabled',variable=self.scan_var,command=self.change_scan,style='Radio.TCheckbutton'),405,150,205,28,'setup')
         self.button('RESET APPEARANCE',self.reset_appearance,405,267,205,30,'setup')
         self.button('Refresh FFmpeg / USB',a.refresh_all,405,313,205,30,'setup')
@@ -227,6 +227,7 @@ class RadioView:
         return 'break'
 
     def drag_end(self,event=None):
+        if self.drag is not None and self.drag[0]=='resize':self.app.schedule_save()
         self.drag=None
 
     def hover(self,event):
@@ -433,10 +434,10 @@ class RadioView:
         self.show(PAGES[(PAGES.index(self.page)+d)%len(PAGES)])
 
     def change_colour(self):
-        self.accent=PALETTE.get(self.colour_var.get(),PALETTE['Cyan']);self.set_style();self.redraw()
+        self.accent=PALETTE.get(self.colour_var.get(),PALETTE['Cyan']);self.set_style();self.redraw();self.app.schedule_save()
 
     def change_scan(self):
-        self.stripes=self.scan_var.get();self.redraw()
+        self.stripes=self.scan_var.get();self.redraw();self.app.schedule_save()
 
     def reset_appearance(self):
         self.colour_var.set('Cyan');self.scan_var.set(True);self.stripes=True;self.brightness=1
@@ -451,10 +452,10 @@ class RadioView:
         self.app.chapter.set(CHAPTERS[max(0,min(len(CHAPTERS)-1,i+d))]);self.show('usb')
 
     def adjust_brightness(self,d):
-        self.brightness=max(.35,min(1,self.brightness+d));self.redraw()
+        self.brightness=max(.35,min(1,self.brightness+d));self.redraw();self.app.schedule_save()
 
     def dim(self):
-        self.brightness=.35 if self.brightness>.5 else 1;self.redraw()
+        self.brightness=.35 if self.brightness>.5 else 1;self.redraw();self.app.schedule_save()
 
     def eject_info(self):
         if self.app.busy:

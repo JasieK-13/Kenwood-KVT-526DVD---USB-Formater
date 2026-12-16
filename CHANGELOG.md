@@ -4,6 +4,17 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [2.1.0] — 2026-12-16
+
+### Added
+- Centred startup on the primary monitor's usable work area, excluding the Windows taskbar.
+- Automatic local saving for profile, chapters, test mode, last existing movie, USB identity, illumination, scanlines, brightness and proportional window size.
+- Restore remembered USB by unique volume identity, never merely by drive letter; existing confirmation and validation remain mandatory.
+- Validated defaults and atomic settings writes.
+- Settings round-trip, USB identity, geometry and GUI restoration tests.
+
+The radio opens on USB every time. It never restores or starts an active conversion automatically. The design and conversion engine are unchanged.
+
 ## [2.0.1] — 2026-12-16
 
 ### Changed
@@ -98,3 +109,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [2.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.0
 
 [2.0.1]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.1
+
+[2.1.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.1.0

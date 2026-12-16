@@ -3,6 +3,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from version import VERSION
+import preferences as prefs
 
 BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 CAP = 1_800_000_000
@@ -258,14 +259,28 @@ class HelpTip:
 
 
 class App:
-    def __init__(self,root,auto_check=True):
-        self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.configure(background='#151719'); height=min(700,max(420,root.winfo_screenheight()-110)); width=round(height*784/700); root.geometry(f'{width}x{height}'); root.minsize(470,420)
+    def __init__(self,root,auto_check=True,settings_file=None):
+        self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.configure(background='#151719')
+        self.settings_file=Path(settings_file) if settings_file is not None else prefs.settings_path()
+        self.settings=prefs.load(self.settings_file); self.save_pending=None
+        self.remembered_usb=self.settings['usb']
+        self.startup_geometry=prefs.centered_geometry(prefs.primary_work_area(root),self.settings['height'])
+        width,height,x,y=self.startup_geometry
+        root.minsize(min(470,width),min(420,height))
+        root.geometry(f'{width}x{height}{x:+d}{y:+d}')
         self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]; self.help_tips={}
         self.ffmpeg_state='checking'; self.ffmpeg_paths=None; self.ffmpeg_checking=False; self.installer=None
-        self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
+        movie=self.settings['movie']
+        try:movie=movie if movie and Path(movie).is_file() else ''
+        except (OSError,ValueError):movie=''
+        self.path=tk.StringVar(value=movie); self.mode=tk.StringVar(value=self.settings['profile']); self.chapter=tk.StringVar(value=self.settings['chapter']); self.test=tk.BooleanVar(value=self.settings['test']); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         from radio_ui import RadioView
         self.radio=RadioView(self,VERSION)
-        self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); root.bind('<Alt-F4>',self.close_shortcut)
+        self.refresh(); self.toggle()
+        for var in (self.path,self.mode,self.chapter,self.test):
+            var.trace_add('write',self.schedule_save)
+        self.usb.bind('<<ComboboxSelected>>',self.usb_selected,add='+')
+        root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); root.bind('<Alt-F4>',self.close_shortcut)
         if auto_check:
             self.check_ffmpeg()
             root.after(10000,self.recheck_missing_ffmpeg)
@@ -319,7 +334,29 @@ class App:
         if p: self.path.set(p)
     def refresh(self):
         self.dev=drives(); self.usb['values']=[f'{d[0]}  {d[1]}  |  {d[2]}  |  {d[4]/1e9:.2f} GB free' for d in self.dev]; self.usb.set('')
-        if len(self.dev)==1: self.usb.current(0)
+        idx=prefs.selected_index(self.dev,self.remembered_usb)
+        if idx>=0:self.usb.current(idx)
+    def usb_selected(self,event=None):
+        idx=self.usb.current()
+        if 0<=idx<len(self.dev):self.remembered_usb=prefs.drive_identity(self.dev[idx])
+        self.schedule_save()
+    def schedule_save(self,*_):
+        if self.save_pending is not None:self.root.after_cancel(self.save_pending)
+        self.save_pending=self.root.after(350,self.save_settings)
+    def save_settings(self):
+        if self.save_pending is not None:self.root.after_cancel(self.save_pending)
+        self.save_pending=None
+        idx=self.usb.current()
+        if 0<=idx<len(self.dev):
+            identity=prefs.drive_identity(self.dev[idx])
+            if identity is not None:self.remembered_usb=identity
+        height=self.settings['height']
+        if self.root.winfo_height()>1:height=round(min(self.root.winfo_width()*700/784,self.root.winfo_height()))
+        self.settings=prefs.normalize({'profile':self.mode.get(),'chapter':self.chapter.get(),
+            'test':self.test.get(),'movie':self.path.get(),'usb':self.remembered_usb,
+            'colour':self.radio.colour_var.get(),'scanlines':self.radio.scan_var.get(),
+            'brightness':self.radio.brightness,'height':height})
+        prefs.save(self.settings_file,self.settings)
     def start(self):
         try:
             source=Path(self.path.get()); idx=self.usb.current()
@@ -389,11 +426,25 @@ class App:
         return 'break'
     def close(self):
         if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.',parent=self.root); return
+        self.save_settings()
         self.root.destroy()
 
-def smoke_test(root):
+def smoke_test(root,settings_file):
     """Exercise the real window; exceptions must fail CI without a modal."""
-    app=App(root,auto_check=False)
+    prefs.save(settings_file,{'profile':'MPEG-1','chapter':'30 minutes','test':False,
+                             'colour':'Red','scanlines':False,'brightness':.6,'height':560})
+    app=App(root,auto_check=False,settings_file=settings_file)
+    root.update_idletasks()
+    assert app.mode.get()=='MPEG-1' and app.chapter.get()=='30 minutes' and not app.test.get()
+    assert app.radio.accent=='#e5393c' and not app.radio.stripes and app.radio.brightness==.6
+    width,height,x,y=app.startup_geometry
+    assert (root.winfo_width(),root.winfo_height())==(width,height)
+    assert abs(root.winfo_x()-x)<=2 and abs(root.winfo_y()-y)<=2
+    app.mode.set('MPEG-2');app.chapter.set('15 minutes');app.test.set(True);app.radio.reset_appearance()
+    app.save_settings()
+    assert prefs.load(settings_file)['profile']=='MPEG-2'
+    assert prefs.load(settings_file)['colour']=='Cyan'
+    print('Centered startup and preference restoration verified',flush=True)
     root.geometry('784x700+40+40')
     root.update()
     app.radio.redraw()
@@ -531,7 +582,8 @@ def run_smoke_test():
                 errors.append(value)
                 traceback.print_exception(kind,value,tb,file=out)
             root.report_callback_exception=callback_error
-            smoke_test(root)
+            with tempfile.TemporaryDirectory(prefix='Kenwood_settings_test_') as td:
+                smoke_test(root,Path(td)/'settings.json')
             if errors:raise RuntimeError(f'{len(errors)} Tk callback error(s)')
             print('GUI smoke test passed',flush=True)
             return 0
