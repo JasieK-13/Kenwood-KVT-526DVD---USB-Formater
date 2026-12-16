@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v1.0.0 — first/base release.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v1.1.0 — in-app help update.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v1.1.0 | Added small information icons beside the main settings. Hover for quick explanations or click to read the help in a separate window. |
 | v1.0.0 | First version: automatic movie conversion and USB copying, adjustable chapters, storage-aware compression, MPEG-1/2 profiles and a 60-second test mode. |
 | build-1 / build-2 | Earlier unversioned builds of the same base application; retained for reference. |
 
@@ -31,6 +32,10 @@ See the [full changelog](CHANGELOG.md) for details. The version number is visibl
 That's it! Safely eject the USB stick, connect it to your Kenwood and select the USB source. Only watch videos while safely parked.
 
 You don't need Python to run the downloaded EXE. The app uses FFmpeg to convert videos.
+
+## Not sure what a setting does?
+
+Hover over the small ⓘ icon next to a setting to see what it does, why it matters and which option to choose. You can also click the icon or select it with the keyboard to open the full explanation. Help is available for the movie file, USB drive, video profile, chapter length, test mode and FFmpeg installation.
 
 ## What does it do?
 

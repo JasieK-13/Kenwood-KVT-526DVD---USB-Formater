@@ -148,23 +148,119 @@ def copy_new(src,dest,drive,cancel):
                 check_drive(drive); tmp.unlink()
             except (OSError,RuntimeError): pass
 
+HELP_TEXT = {
+    'movie': 'Choose a video saved on your computer, such as MP4, MKV, AVI or MOV. The app converts it into a format intended for the Kenwood. Your original file is not changed.',
+    'usb': 'Choose the USB stick you want to watch the movie from. It should have one FAT32 partition. Available space is shown beside the drive; the app adjusts the video quality to fit. Refresh if you plug in a new stick. Existing files are not erased.',
+    'profile': 'MPEG-2 (recommended): higher-resolution PAL video at 720 × 576. Start with this option. MPEG-1: lower-resolution PAL video at 352 × 288; try it if MPEG-2 does not play properly on your radio. Both profiles convert the sound automatically.',
+    'chapters': 'Splits a movie into numbered video files. On the Kenwood, previous/next can skip between these files because in-video fast-forward and rewind are not documented for USB. Choose 5 minutes for easier navigation, 15 minutes for a balance, 30 minutes for fewer files, or Whole movie for as few files as possible (large files may still be split).',
+    'test': 'When ticked, only the first 60 seconds (or the entire video if shorter) are converted and copied into a separate test folder. Check picture and sound on your Kenwood before converting a long movie. Untick this option to convert the full video.',
+    'ffmpeg': 'FFmpeg is the tool that converts the video and sound. If the app cannot find it, click Install FFmpeg and follow the Windows installation prompts, then restart the app. You normally only need to install it once.'
+}
+
+
+class HelpTip:
+    """A delayed, non-interactive hover tooltip with optional click-to-read help."""
+    def __init__(self, widget, heading, message):
+        self.widget = widget
+        self.heading = heading
+        self.message = message
+        self.pending = None
+        self.popup = None
+        widget.bind('<Enter>', self.schedule, add='+')
+        widget.bind('<Leave>', self.hide, add='+')
+        widget.bind('<FocusIn>', self.schedule, add='+')
+        widget.bind('<FocusOut>', self.hide, add='+')
+        widget.bind('<Unmap>', self.hide, add='+')
+        widget.bind('<Destroy>', self.hide, add='+')
+        widget.bind('<Escape>', self.hide, add='+')
+
+    def schedule(self, event=None):
+        self.hide()
+        self.pending = self.widget.after(400, self.show)
+
+    def show(self):
+        if self.pending is not None:
+            self.widget.after_cancel(self.pending)
+            self.pending = None
+        if self.popup is not None or not self.widget.winfo_exists():
+            return
+        top = tk.Toplevel(self.widget)
+        self.popup = top
+        top.withdraw()
+        top.overrideredirect(True)
+        top.transient(self.widget.winfo_toplevel())
+        top.configure(background='#63758a')
+        body = tk.Frame(top, background='#f5f8fc', padx=12, pady=9)
+        body.pack(padx=1, pady=1)
+        tk.Label(body, text=self.heading, background='#f5f8fc', foreground='#17324f',
+                 font=('Segoe UI', 10, 'bold'), anchor='w').pack(fill='x')
+        tk.Label(body, text=self.message, background='#f5f8fc', foreground='#17212b',
+                 font=('Segoe UI', 10), justify='left', anchor='w', wraplength=340).pack(fill='x', pady=(4,0))
+        top.update_idletasks()
+        x = self.widget.winfo_rootx()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 7
+        # Keep the tip inside the virtual desktop, including secondary displays.
+        left, upper = self.widget.winfo_vrootx(), self.widget.winfo_vrooty()
+        right = left + self.widget.winfo_vrootwidth()
+        bottom = upper + self.widget.winfo_vrootheight()
+        width, height = top.winfo_reqwidth(), top.winfo_reqheight()
+        x = max(left, min(x, right - width - 6))
+        if y + height > bottom:
+            y = self.widget.winfo_rooty() - height - 7
+        y = max(upper, min(y, bottom - height - 6))
+        top.geometry(f'{x:+d}{y:+d}')
+        top.deiconify()
+        top.lift()
+
+    def hide(self, event=None):
+        if self.pending is not None:
+            try:
+                self.widget.after_cancel(self.pending)
+            except tk.TclError:
+                pass
+            self.pending = None
+        if self.popup is not None:
+            try:
+                self.popup.destroy()
+            except tk.TclError:
+                pass
+            self.popup = None
+
+    def open_dialog(self):
+        self.hide()
+        messagebox.showinfo(self.heading, self.message, parent=self.widget.winfo_toplevel())
+
+
 class App:
     def __init__(self,root):
         self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
-        self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]
+        self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]; self.help_tips={}
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
         ttk.Label(f,text=f'Kenwood USB Movie Converter v{VERSION}',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
-        ttk.Label(f,text='Movie file').grid(row=2,column=0,sticky='w',pady=6); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
-        ttk.Label(f,text='USB drive').grid(row=3,column=0,sticky='w',pady=6); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh); self.refreshbtn.grid(row=3,column=2)
-        ttk.Label(f,text='Video profile').grid(row=4,column=0,sticky='w',pady=6); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
-        ttk.Label(f,text='Chapter length').grid(row=5,column=0,sticky='w',pady=6); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
-        self.testbox=ttk.Checkbutton(f,text='Test mode: copy first 60 seconds only',variable=self.test); self.testbox.grid(row=6,column=1,sticky='w',padx=8,pady=8)
+        self.help_label(f,'Movie file','movie',2); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
+        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh); self.refreshbtn.grid(row=3,column=2)
+        self.help_label(f,'Video profile','profile',4); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
+        self.help_label(f,'Chapter length','chapters',5); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
+        test_row=ttk.Frame(f); test_row.grid(row=6,column=1,sticky='w',padx=8,pady=8)
+        self.testbox=ttk.Checkbutton(test_row,text='Test mode: copy first 60 seconds only',variable=self.test); self.testbox.pack(side='left')
+        self.help_icon(test_row,'Test mode','test').pack(side='left',padx=(5,0))
         ttk.Progressbar(f,variable=self.progress,maximum=100).grid(row=7,column=0,columnspan=3,sticky='ew',pady=(15,8)); ttk.Label(f,textvariable=self.status,wraplength=650).grid(row=8,column=0,columnspan=3,sticky='w')
         buttons=ttk.Frame(f); buttons.grid(row=9,column=0,columnspan=3,sticky='w',pady=18); self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start); self.go.pack(side='left'); self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set); self.stop.pack(side='left',padx=8)
-        self.install=ttk.Button(buttons,text='Install FFmpeg',command=self.install_ffmpeg); self.install.pack(side='left',padx=8)
+        self.install=ttk.Button(buttons,text='Install FFmpeg',command=self.install_ffmpeg); self.install.pack(side='left',padx=(8,3)); self.help_icon(buttons,'Install FFmpeg','ffmpeg').pack(side='left')
         ttk.Label(f,text='Existing files are never overwritten. Play video only when parked.\nSubtitles are not carried over; the default or first audio track is used.').grid(row=10,column=0,columnspan=3,sticky='w')
         self.refresh(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
+    def help_icon(self,parent,heading,key):
+        button=ttk.Button(parent,text='ⓘ',width=3,takefocus=True)
+        tip=HelpTip(button,heading,HELP_TEXT[key])
+        button.configure(command=tip.open_dialog)
+        self.help_tips[key]=tip
+        return button
+    def help_label(self,parent,heading,key,row):
+        label_row=ttk.Frame(parent)
+        label_row.grid(row=row,column=0,sticky='w',pady=6)
+        ttk.Label(label_row,text=heading).pack(side='left')
+        self.help_icon(label_row,heading,key).pack(side='left',padx=(5,0))
     def install_ffmpeg(self):
         winget=shutil.which('winget')
         if not winget:
@@ -237,6 +333,25 @@ if __name__=='__main__':
         sys.exit(0)
     root=tk.Tk()
     if '--smoke-test' in sys.argv:
-        root.withdraw(); App(root); root.update(); assert f'v{VERSION}' in root.title(); root.destroy()
+        root.withdraw()
+        app=App(root)
+        root.update()
+        assert f'v{VERSION}' in root.title()
+        assert set(app.help_tips)==set(HELP_TEXT)
+        for key,tip in app.help_tips.items():
+            assert tip.message==HELP_TEXT[key]
+            tip.schedule()
+            assert tip.pending is not None
+            tip.hide()
+            assert tip.pending is None
+        # Verify a real tooltip can be created, then dismissed.
+        root.deiconify()
+        root.update()
+        tip=app.help_tips['profile']
+        tip.show()
+        assert tip.popup is not None and tip.popup.winfo_exists()
+        tip.hide()
+        assert tip.popup is None
+        root.destroy()
     else:
         App(root); root.mainloop()

@@ -4,6 +4,16 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [1.1.0] — 2026-12-16
+
+### Added
+- Hoverable information icons beside Movie file, USB drive, Video profile, Chapter length, Test mode and Install FFmpeg.
+- Plain-language help explaining what each setting does, when to use it and why it matters.
+- Clickable and keyboard-accessible help dialogs, in addition to hover tooltips.
+- Packaged GUI smoke tests for tooltip creation, cancellation and dismissal.
+
+The conversion engine, defaults and USB safety checks are unchanged.
+
 ## [1.0.0] — 2026-12-16
 
 **First/base version**
@@ -29,3 +39,5 @@ Versions follow major.minor.patch: major changes for breaking changes, minor for
 The unversioned build-1 and build-2 releases are retained as historical builds of the base application, not separate feature versions.
 
 [1.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.0.0
+
+[1.1.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.1.0
