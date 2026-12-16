@@ -219,12 +219,12 @@ class HelpTip:
         top.withdraw()
         top.overrideredirect(True)
         top.transient(self.widget.winfo_toplevel())
-        top.configure(background='#63758a')
-        body = tk.Frame(top, background='#f5f8fc', padx=12, pady=9)
+        top.configure(background='#00bed0')
+        body = tk.Frame(top, background='#10191d', padx=12, pady=9)
         body.pack(padx=1, pady=1)
-        tk.Label(body, text=self.heading, background='#f5f8fc', foreground='#17324f',
+        tk.Label(body, text=self.heading, background='#10191d', foreground='#d9f8fa',
                  font=('Segoe UI', 10, 'bold'), anchor='w').pack(fill='x')
-        tk.Label(body, text=self.message, background='#f5f8fc', foreground='#17212b',
+        tk.Label(body, text=self.message, background='#10191d', foreground='#e5eeee',
                  font=('Segoe UI', 10), justify='left', anchor='w', wraplength=340).pack(fill='x', pady=(4,0))
         top.update_idletasks()
         x = self.widget.winfo_rootx()
@@ -259,36 +259,12 @@ class HelpTip:
 
 class App:
     def __init__(self,root,auto_check=True):
-        self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
+        self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.configure(background='#151719'); height=min(700,max(420,root.winfo_screenheight()-110)); width=round(height*784/700); root.geometry(f'{width}x{height}'); root.minsize(470,420)
         self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]; self.help_tips={}
         self.ffmpeg_state='checking'; self.ffmpeg_paths=None; self.ffmpeg_checking=False; self.installer=None
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
-        f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
-        ttk.Style(root).configure('HelpIcon.TLabel',foreground='#52677e',font=('Segoe UI Symbol',11),padding=0,borderwidth=0,relief='flat')
-        ttk.Label(f,text=f'Kenwood USB Movie Converter v{VERSION}',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
-        self.help_label(f,'Movie file','movie',2); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose,width=10); self.browse.grid(row=2,column=2,sticky='ew')
-        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh_all,width=10); self.refreshbtn.grid(row=3,column=2,sticky='ew')
-        self.help_label(f,'Video profile','profile',4); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
-        self.help_label(f,'Chapter length','chapters',5); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
-        test_row=ttk.Frame(f); test_row.grid(row=6,column=1,columnspan=2,sticky='w',padx=8,pady=8)
-        self.testbox=ttk.Checkbutton(test_row,text='Test mode: copy first 60 seconds only',variable=self.test); self.testbox.pack(side='left')
-        self.help_icon(test_row,'Test mode','test').pack(side='left',padx=(5,0))
-        ttk.Progressbar(f,variable=self.progress,maximum=100).grid(row=7,column=0,columnspan=3,sticky='ew',pady=(15,8)); ttk.Label(f,textvariable=self.status,wraplength=650).grid(row=8,column=0,columnspan=3,sticky='w')
-        buttons=ttk.Frame(f)
-        buttons.grid(row=9,column=0,columnspan=3,sticky='ew',pady=18)
-        buttons.columnconfigure(2,weight=1)
-        self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start)
-        self.go.grid(row=0,column=0,sticky='w')
-        self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set)
-        self.stop.grid(row=0,column=1,sticky='w',padx=(8,0))
-        dependency=ttk.Frame(buttons)
-        dependency.grid(row=0,column=3,sticky='e',padx=(12,0))
-        self.install=ttk.Button(dependency,text='Install FFmpeg',command=self.install_ffmpeg,width=14,state='disabled')
-        self.install.pack(side='left')
-        self.help_icon(dependency,'Install FFmpeg','ffmpeg').pack(side='left',padx=(5,8))
-        self.ffmpeg_note=ttk.Label(dependency,text='Checking...',width=17,anchor='w')
-        self.ffmpeg_note.pack(side='left')
-        ttk.Label(f,text='Existing files are never overwritten. Play video only when parked.\nSubtitles are not carried over; the default or first audio track is used.').grid(row=10,column=0,columnspan=3,sticky='w')
+        from radio_ui import RadioView
+        self.radio=RadioView(self,VERSION)
         self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
         if auto_check:
             self.check_ffmpeg()
@@ -445,12 +421,13 @@ if __name__=='__main__':
             assert tip.pending is not None
             tip.hide()
             assert tip.pending is None
-        # Verify a real tooltip can be created, then dismissed.
         root.deiconify()
+        root.geometry('784x700')
         root.update()
-        # All main form fields and their info icons must stay aligned.
+        app.radio.redraw()
+        root.update()
         assert len({w.winfo_rootx() for w in (app.entry,app.usb,app.profile,app.ch)})==1
-        assert len({app.help_tips[k].widget.winfo_rootx() for k in ('movie','usb','profile','chapters')})==1
+        assert len({app.help_tips[k].widget.winfo_rootx() for k in ('movie','usb','profile','chapters','test')})==1
         install_width=app.install.winfo_width()
         note_width=app.ffmpeg_note.winfo_width()
         for state,label in [('checking','Checking...'),('missing','Not installed'),('installing','Installing...'),('ready','Already installed')]:
@@ -460,6 +437,25 @@ if __name__=='__main__':
             assert app.install.cget('text')=='Install FFmpeg'
             assert app.install.winfo_width()==install_width
             assert app.ffmpeg_note.winfo_width()==note_width
+        # Real view navigation and geometry, including a non-proportional window.
+        for size in ('784x700','620x650','1000x720'):
+            root.geometry(size); root.update()
+            for page in ('video','setup','help','usb'):
+                app.radio.show(page); root.update()
+                assert app.radio.page==page
+                assert abs(784*app.radio.scale/(700*app.radio.scale)-784/700)<1e-9
+                for item,widget,x,y,w,h,owner in app.radio.windows:
+                    assert app.radio.c.itemcget(item,'state')==('normal' if owner==page else 'hidden')
+                    if owner==page:
+                        assert x+w<=644 and y+h<=381
+        app.radio.colour_var.set('Red'); app.radio.change_colour()
+        assert app.radio.accent=='#e5393c'
+        app.radio.reset_appearance()
+        assert app.radio.accent=='#00bed0'
+        app.radio.chapter_step(-1); assert app.chapter.get()=='5 minutes'
+        app.radio.chapter_step(1); assert app.chapter.get()=='15 minutes'
+        app.mode.set('MPEG-1'); app.radio.auto_profile(); assert app.mode.get()=='MPEG-2'
+        root.update()
         tip=app.help_tips['profile']
         tip.widget.event_generate('<Enter>')
         assert tip.pending is not None

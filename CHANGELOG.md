@@ -4,6 +4,19 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [2.0.0] — 2026-12-16
+
+### Changed
+- Replaced the plain Windows form with a hand-drawn Kenwood KVT-526DVD-inspired interface, based on the approved interactive design.
+- Fixed 784:700 radio proportions, matte casing, asymmetric recessed controls, curved DVD slot and vector red transport symbols.
+- USB converter opens directly; separate VIDEO, SETUP and INFO panels only. No unrelated radio source menus.
+- Cyan/red/green/amber illumination, scanline toggle, appearance reset, hover-only help and live clock.
+- Physical-style controls navigate the app, select MPEG-2, change chapters and show safe-removal guidance.
+- Native Tk input controls use the existing conversion variables, progress, USB detection and FFmpeg installation callbacks.
+- Added packaged GUI tests for panel navigation, proportional resizing, alignment and appearance changes.
+
+The conversion engine, encoding defaults, validation and non-destructive USB copying remain unchanged. No photographs or raster art. The previous v1.2.1 release is retained.
+
 ## [1.2.1] — 2026-12-16
 
 ### Fixed
@@ -68,3 +81,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [1.2.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.0
 
 [1.2.1]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1
+
+[2.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.0

@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v1.2.1 — cleaner layout and hover-only help.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v2.0.0 — Kenwood-style interface.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v2.0.0 | Complete hand-drawn radio-style interface, with fixed proportions, USB conversion, output details, display setup and help. Same conversion engine. |
 | v1.2.1 | Restored clean alignment, removed boxes around information icons and made help hover-only. FFmpeg status is separate from the fixed-size install button. |
 | v1.2.0 | Automatically checks whether FFmpeg is ready, greys out the install button when installed, and rechecks after installation. |
 | v1.1.0 | Added small information icons beside the main settings. Hover for quick explanations or click to read the help in a separate window. |
@@ -21,6 +22,17 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 See the [full changelog](CHANGELOG.md) for details. The version number is visible in the app title and Windows executable properties.
 
+## New look
+
+The app now looks like a KVT-526DVD head unit: matte graphite casing, recessed controls, illuminated red transport symbols and a cyan scanline display. Everything is drawn in code using Tkinter canvas shapes and native controls. No photographs, raster artwork, emojis or web browser runtime are needed.
+
+- **USB:** select your movie and drive, choose settings, and start/stop real conversion.
+- **VIDEO:** view the selected encoding profile and chapter settings.
+- **SETUP:** change illumination, toggle scanlines, reset appearance or refresh FFmpeg/USB detection.
+- **INFO:** help and compatibility notes.
+
+The lower radio buttons also navigate between panels, adjust display accents, select the recommended profile or change chapter length. Eject only shows safe-removal instructions; it does not eject a drive. Resize the window and the radio keeps its 784:700 proportions, with empty space if needed. The classic interface remains available in the [v1.2.1 release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1).
+
 ## Getting started
 
 1. Open the [latest release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) and download **KenwoodConverter.exe** under Assets.
@@ -28,7 +40,7 @@ See the [full changelog](CHANGELOG.md) for details. The version number is visibl
 3. Plug in your USB stick. It should have one FAT32 partition.
 4. Browse for your movie and select the USB drive.
 5. Keep MPEG-2 selected and choose a chapter length.
-6. Leave the 60-second test enabled for your first attempt, then click **Convert and copy to USB**.
+6. Leave the 60-second test enabled for your first attempt, then click **CONVERT TO USB**.
 7. Once the test plays with picture and sound on your Kenwood, turn off test mode and convert the full movie.
 
 That's it! Safely eject the USB stick, connect it to your Kenwood and select the USB source. Only watch videos while safely parked.
@@ -104,7 +116,7 @@ The app budgets storage with a 12% margin and 32 MiB reserve, uses a conservativ
 
 ## For developers
 
-The app is written in Python using Tkinter and FFmpeg. GitHub Actions runs automated tests, builds the Windows EXE with PyInstaller and publishes a successful build to Releases when its version is new. FFmpeg is installed separately and retains its own license.
+The app is written in Python using Tkinter and FFmpeg. The radio artwork and interface are in radio_ui.py; conversion and USB safety logic remain in KenwoodConverter.py. GitHub Actions runs automated tests, builds the Windows EXE with PyInstaller and publishes a successful build to Releases when its version is new. FFmpeg is installed separately and retains its own license.
 
 To run from source, install Python 3.12 with Tk and FFmpeg, then open **Open Converter.cmd**. To build an EXE locally, run **Build EXE.cmd**. The output is in the dist folder. For a new release, update version.py, the README version table and CHANGELOG.md together. Existing versioned releases are preserved.
 
