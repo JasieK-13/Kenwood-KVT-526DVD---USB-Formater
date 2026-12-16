@@ -1,63 +1,108 @@
 # Kenwood USB Movie Converter
 
-A Windows desktop utility for preparing local movies for the **Kenwood KVT-526DVD**. Converts modern video formats to the radio's legacy MPEG formats, automatically budgets available USB space, and creates optional chapters for easy navigation.
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20EXE-blue?style=for-the-badge)](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest)
+[![Windows build](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/actions/workflows/windows.yml/badge.svg)](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/actions/workflows/windows.yml)
 
-[Download the latest Windows EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) · [Build status and artifacts](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/actions)
+Want to watch movies on your **Kenwood KVT-526DVD** using a USB stick, but the radio won't play your MP4 files?
 
-## Quick start (Windows 10/11, x64)
+This little Windows app takes care of the conversion for you. Just choose a video, select your USB stick and let it do the rest. No complicated FFmpeg commands or manual video settings.
 
-1. Download **KenwoodConverter.exe** from Releases and save it anywhere, e.g. your desktop. No Python is needed.
-2. Double-click it. If FFmpeg is missing, click **Install FFmpeg** and approve the Windows Package Manager prompts. Restart the converter after installation. If WinGet is unavailable, download a Windows FFmpeg build from [ffmpeg.org](https://ffmpeg.org/download.html) and put ffmpeg.exe and ffprobe.exe beside the converter.
-3. Insert a removable single-partition FAT32 USB stick.
-4. Select a movie and the USB drive; keep the first 60-second test enabled initially.
-5. Click Convert and copy to USB, confirm the destination, and safely eject when done.
-6. Park safely, connect the USB to the Kenwood, choose USB source and open the movie folder. Try MPEG-1 if MPEG-2 does not play.
-7. Disable test mode after confirming picture and sound. Choose 5/15/30-minute chapters or whole movie.
+## Getting started
 
-The executable is unsigned; Windows may display a SmartScreen warning. Only run a copy you obtained from the repository's own successful build. A checksum is included in each successful release.
+1. Open the [latest release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) and download **KenwoodConverter.exe** under Assets.
+2. Open the app. If it asks for FFmpeg, click **Install FFmpeg**, follow the installation prompts and restart the app.
+3. Plug in your USB stick. It should have one FAT32 partition.
+4. Browse for your movie and select the USB drive.
+5. Keep MPEG-2 selected and choose a chapter length.
+6. Leave the 60-second test enabled for your first attempt, then click **Convert and copy to USB**.
+7. Once the test plays with picture and sound on your Kenwood, turn off test mode and convert the full movie.
 
-## Features and safety
+That's it! Safely eject the USB stick, connect it to your Kenwood and select the USB source. Only watch videos while safely parked.
 
-- Accepts local videos readable by FFmpeg, including MP4, MKV, MOV and AVI, with a known finite duration. No DRM bypass.
-- Automatic bitrate calculation with 12% sizing margin and a 32 MiB reserve.
-- Optional numbered chapters, progress, cancellation and output validation.
-- Preserves source aspect ratio by letterboxing/pillarboxing.
-- Only offers Windows removable drives; checks FAT filesystem and volume identity again before writing. Some USB sticks report as fixed disks and are deliberately excluded.
-- Never formats a drive, updates firmware or overwrites existing files. Creates a fresh folder per job; completed chapters remain if cancelled or an error occurs.
-- Temporary disk space is needed on your PC. Back up USB files; hardware failures are possible.
-- Uses default/first audio track or generated silence. Subtitles and HDR tone mapping are not included.
+You don't need Python to run the downloaded EXE. The app uses FFmpeg to convert videos.
 
-## Target profiles
+## What does it do?
 
-| | MPEG-2 (default) | MPEG-1 (fallback) |
-|---|---|---|
-| File | MPG program stream | MPG program stream |
-| Resolution | PAL 720 x 576 | PAL 352 x 288 |
+- Converts common video formats such as MP4, MKV, AVI and MOV into MPG files intended for the Kenwood.
+- Automatically adjusts video quality to fit the available space on your USB.
+- Keeps the original video and its proportions intact.
+- Splits long movies into smaller chapters if you want.
+- Shows conversion progress and lets you cancel.
+- Checks the converted video before copying it.
+- Creates a separate folder for each movie without overwriting existing files.
+
+The app does **not** format your USB stick, change your radio's firmware or delete your existing movies.
+
+## Why split a movie into chapters?
+
+Older Kenwood units let you skip between video files, but fast-forwarding and rewinding within a USB video isn't documented for this model. Splitting a movie into numbered files makes it easier to find your place using the previous and next buttons.
+
+For example, a five-hour video would look like this:
+
+| Chapter length | Number of files | Skip interval |
+| --- | ---: | --- |
+| 5 minutes | 60 | 5 minutes |
+| 15 minutes (default) | 20 | 15 minutes |
+| 30 minutes | 10 | 30 minutes |
+| Whole movie | As few as possible | Depends on file size |
+
+Files may have a short pause between them. Turn off shuffle and repeat if you want to watch the chapters in order. The Kenwood manual also describes resuming USB playback when the contents of the stick haven't changed.
+
+## Which USB stick should I use?
+
+A normal 8, 16 or 32 GB USB stick with a single FAT32 partition is a good starting point. These capacities are suggestions, not official compatibility limits.
+
+If Windows shows your stick as NTFS or exFAT, the converter will refuse to write to it. Back up your files before formatting it separately in Windows. Formatting erases the stick.
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| FFmpeg is missing | Click Install FFmpeg and restart the app. If WinGet is unavailable, get a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and put ffmpeg.exe and ffprobe.exe beside the converter. |
+| USB doesn't appear | Plug it in again and click Refresh. The app deliberately excludes drives Windows reports as fixed disks. |
+| Video won't play | Try a 60-second sample using the MPEG-1 profile instead. |
+| Not enough space | Free up space on your USB or use a larger stick. Also check free space on your PC for temporary files. |
+| No sound | Check the original video has sound and test the converted file. The app uses the default or first audio track. |
+| Windows shows a security warning | The EXE is unsigned. Verify that you downloaded it from this repository's successful release and check the SHA-256 checksum before running it. |
+
+This project targets the KVT-526DVD. Other Kenwood models might work too, but are not confirmed. Protected, damaged or unsupported input files may fail to convert. Subtitles and HDR tone mapping are not currently supported. Always try a short sample on your own radio first.
+
+## Technical details
+
+For anyone interested in how the conversion works:
+
+| Setting | MPEG-2 (recommended) | MPEG-1 (fallback) |
+| --- | --- | --- |
+| Output | MPG program stream | MPG program stream |
+| Resolution | 720 × 576 (PAL) | 352 × 288 (PAL) |
 | Frame rate | 25 fps | 25 fps |
-| Display aspect | 16:9 | 4:3 |
-| Video rate | up to 1,800 kbps target | up to 1,350 kbps target |
-| Configured maximum | 1,850 kbps | 1,400 kbps |
-| Audio | MP3 stereo, 128 kbps, 48 kHz | MP2 stereo, 128 kbps, 48 kHz |
+| Display aspect ratio | 16:9 | 4:3 |
+| Target video bitrate | Up to 1,800 kbps | Up to 1,350 kbps |
+| Configured maximum bitrate | 1,850 kbps | 1,400 kbps |
+| Audio | MP3 stereo | MP2 stereo |
+| Audio settings | 128 kbps, 48 kHz | 128 kbps, 48 kHz |
 
-These are conservative encoding choices, not an assertion that every receiver will play every output. A 1.8 GB per-file cap is an application safety margin rather than a published Kenwood limitation. Low-space jobs may be refused rather than producing unusable video.
+The app budgets storage with a 12% margin and 32 MiB reserve, uses a conservative 1.8 GB per-file cap (not an official Kenwood limit), checks the USB volume identity before copying and validates the encoded media. If there isn't enough space for reasonable quality, it stops rather than proceeding.
 
-## Kenwood playback
+## For developers
 
-Select USB source, open the folder list and select the movie. FNC opens controls; previous/next selects files; play/pause is supported. In-file seek is not documented for USB. Numbered chapters provide a practical workaround (turn off shuffle/repeat). The manual describes resuming from the last stopped position if USB contents have not changed. Use the receiver's USB suspend/remove control before unplugging. Watch video only when safely parked.
+The app is written in Python using Tkinter and FFmpeg. GitHub Actions runs automated tests, builds the Windows EXE with PyInstaller and publishes successful builds to Releases. FFmpeg is installed separately and retains its own license.
 
-## Run from source / build locally
+To run from source, install Python 3.12 with Tk and FFmpeg, then open **Open Converter.cmd**. To build an EXE locally, run **Build EXE.cmd**. The output is in the dist folder.
 
-Install Python 3.12 with Tk and FFmpeg. Double-click **Open Converter.cmd** to run from source, or **Build EXE.cmd** to build the portable executable under dist. The build uses PyInstaller. To run tests:
+Run the automated tests with:
 
-    python -m unittest discover -s tests -v
+```bash
+python -m unittest discover -s tests -v
+```
 
-The Windows CI workflow builds the executable, checks the GUI starts, runs storage and safety tests and encodes synthetic clips in both MPEG profiles. Successful main-branch builds are intended to publish a release. FFmpeg is installed separately rather than redistributed with the EXE; its own license applies. The executable has no Python installation requirement.
+The tests cover storage calculations, safe copying, both encoding profiles and packaged GUI startup through CI. Hardware playback is not verified by those tests.
 
-## Verification limits
+## Feedback and references
 
-Software tests are not a substitute for testing on the actual KVT-526DVD and a real USB stick. Physical receiver playback, USB power/partition count and all Windows configurations cannot be guaranteed. Keep the initial test mode enabled.
+If something doesn't work or you have an idea for an improvement, [open an issue](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/issues) with your radio model, video profile and any error message. Don't upload private movies.
 
-## References
+- [Kenwood KVT-526DVD file compatibility](https://www.kenwood.com/cs/ce/audiofile/index.php?lang=english&model=KVT-526DVD)
+- [Kenwood instruction manual](https://www.manualslib.com/manual/86300/Kenwood-Kvt-526dvd.html) (pages 6, 12 and 36–38)
 
-- [Kenwood file compatibility specifications](https://www.kenwood.com/cs/ce/audiofile/index.php?lang=english&model=KVT-526DVD)
-- [Kenwood instruction manual](https://www.manualslib.com/manual/86300/Kenwood-Kvt-526dvd.html), especially pages 6, 12 and 36–38.
+An independent project, not affiliated with Kenwood.
