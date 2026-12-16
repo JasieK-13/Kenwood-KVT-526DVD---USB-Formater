@@ -2,6 +2,7 @@ import os, sys, re, math, json, shutil, subprocess, tempfile, threading, queue, 
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+from version import VERSION
 
 BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 CAP = 1_800_000_000
@@ -149,11 +150,11 @@ def copy_new(src,dest,drive,cancel):
 
 class App:
     def __init__(self,root):
-        self.root=root; root.title('Kenwood USB Movie Converter | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
+        self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
         self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
-        ttk.Label(f,text='Kenwood USB Movie Converter',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
+        ttk.Label(f,text=f'Kenwood USB Movie Converter v{VERSION}',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
         ttk.Label(f,text='Movie file').grid(row=2,column=0,sticky='w',pady=6); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
         ttk.Label(f,text='USB drive').grid(row=3,column=0,sticky='w',pady=6); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh); self.refreshbtn.grid(row=3,column=2)
         ttk.Label(f,text='Video profile').grid(row=4,column=0,sticky='w',pady=6); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
@@ -231,8 +232,11 @@ class App:
         self.root.destroy()
 
 if __name__=='__main__':
+    if '--version' in sys.argv:
+        print(VERSION)
+        sys.exit(0)
     root=tk.Tk()
     if '--smoke-test' in sys.argv:
-        root.withdraw(); App(root); root.update(); root.destroy()
+        root.withdraw(); App(root); root.update(); assert f'v{VERSION}' in root.title(); root.destroy()
     else:
         App(root); root.mainloop()

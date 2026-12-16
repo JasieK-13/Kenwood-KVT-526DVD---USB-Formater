@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to Kenwood USB Movie Converter will be recorded here.
+
+Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
+
+## [1.0.0] — 2026-12-16
+
+**First/base version**
+
+### Added
+- Windows desktop interface for choosing a movie and a removable USB drive.
+- MPEG-2 and MPEG-1 conversion profiles for the Kenwood KVT-526DVD.
+- Automatic storage-aware bitrate selection and output-size budgeting.
+- Optional 5-, 15- and 30-minute chapters, or whole-movie mode with automatic splitting when required.
+- 60-second compatibility test mode, conversion progress and cancellation.
+- Aspect-ratio preservation, audio conversion and encoded output validation.
+- Safe copying to a new movie folder without formatting or overwriting existing files.
+- FFmpeg installation helper, portable Windows EXE build and automated software tests.
+- Visible version number in the program and Windows executable properties.
+
+### Known limitations
+- Physical playback on the receiver has not been verified by automated tests.
+- In-file fast-forward/rewind is not documented for USB playback on this model.
+- FFmpeg is a separate dependency; subtitles and HDR tone mapping are not included.
+- Some USB devices reporting as fixed disks are excluded.
+
+### Earlier builds
+The unversioned build-1 and build-2 releases are retained as historical builds of the base application, not separate feature versions.
+
+[1.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.0.0

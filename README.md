@@ -7,6 +7,17 @@ Want to watch movies on your **Kenwood KVT-526DVD** using a USB stick, but the r
 
 This little Windows app takes care of the conversion for you. Just choose a video, select your USB stick and let it do the rest. No complicated FFmpeg commands or manual video settings.
 
+## Versions
+
+**Latest project version: v1.0.0 — first/base release.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+
+| Version | Summary |
+| --- | --- |
+| v1.0.0 | First version: automatic movie conversion and USB copying, adjustable chapters, storage-aware compression, MPEG-1/2 profiles and a 60-second test mode. |
+| build-1 / build-2 | Earlier unversioned builds of the same base application; retained for reference. |
+
+See the [full changelog](CHANGELOG.md) for details. The version number is visible in the app title and Windows executable properties.
+
 ## Getting started
 
 1. Open the [latest release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) and download **KenwoodConverter.exe** under Assets.
@@ -86,9 +97,9 @@ The app budgets storage with a 12% margin and 32 MiB reserve, uses a conservativ
 
 ## For developers
 
-The app is written in Python using Tkinter and FFmpeg. GitHub Actions runs automated tests, builds the Windows EXE with PyInstaller and publishes successful builds to Releases. FFmpeg is installed separately and retains its own license.
+The app is written in Python using Tkinter and FFmpeg. GitHub Actions runs automated tests, builds the Windows EXE with PyInstaller and publishes a successful build to Releases when its version is new. FFmpeg is installed separately and retains its own license.
 
-To run from source, install Python 3.12 with Tk and FFmpeg, then open **Open Converter.cmd**. To build an EXE locally, run **Build EXE.cmd**. The output is in the dist folder.
+To run from source, install Python 3.12 with Tk and FFmpeg, then open **Open Converter.cmd**. To build an EXE locally, run **Build EXE.cmd**. The output is in the dist folder. For a new release, update version.py, the README version table and CHANGELOG.md together. Existing versioned releases are preserved.
 
 Run the automated tests with:
 
