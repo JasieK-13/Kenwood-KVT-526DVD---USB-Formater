@@ -10,16 +10,47 @@ RESERVE = 32 * 1024**2
 AUDIO = 128
 CREATE = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
-def binaries():
+def binary_candidates():
     folders = [BASE, BASE/'ffmpeg'/'bin', Path(getattr(sys,'_MEIPASS',str(BASE)))]
+    paths = [os.environ.get('PATH','')]
     if os.name == 'nt':
-        folders += [Path(os.environ.get('LOCALAPPDATA',''))/'Microsoft'/'WinGet'/'Links']
-    for folder in folders:
-        a,b = folder/'ffmpeg.exe',folder/'ffprobe.exe'
-        if a.is_file() and b.is_file(): return str(a),str(b)
-    a,b = shutil.which('ffmpeg'),shutil.which('ffprobe')
-    if a and b: return a,b
-    raise RuntimeError('FFmpeg is missing. Use Install FFmpeg, then restart this app; or place ffmpeg.exe and ffprobe.exe beside it.')
+        import winreg
+        for env, suffix in [('LOCALAPPDATA', 'Microsoft/WinGet/Links'), ('ProgramFiles', 'WinGet/Links')]:
+            if os.environ.get(env):
+                folders.append(Path(os.environ[env])/suffix)
+        for hive,key in [(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'),
+                         (winreg.HKEY_CURRENT_USER, r'Environment')]:
+            try:
+                with winreg.OpenKey(hive,key) as handle:
+                    value,_=winreg.QueryValueEx(handle,'Path')
+                    paths.append(os.path.expandvars(value))
+            except OSError:
+                pass
+    search_path=os.pathsep.join(paths)
+    suffix='.exe' if os.name=='nt' else ''
+    seen=set()
+    for folder in folders+[Path(p.strip('"')) for p in search_path.split(os.pathsep) if p.strip('"') and os.path.isabs(p.strip('"'))]:
+        pair=(str(folder/('ffmpeg'+suffix)),str(folder/('ffprobe'+suffix)))
+        if pair not in seen and all(Path(p).is_file() for p in pair):
+            seen.add(pair)
+            yield pair
+    ff,fp=shutil.which('ffmpeg',path=search_path),shutil.which('ffprobe',path=search_path)
+    if ff and fp and (ff,fp) not in seen and all(os.path.isabs(p) for p in (ff,fp)):
+        yield ff,fp
+
+def binaries():
+    for ff,fp in binary_candidates():
+        try:
+            for exe,name in [(ff,'ffmpeg'),(fp,'ffprobe')]:
+                p=subprocess.run([exe,'-version'],capture_output=True,text=True,encoding='utf-8',
+                                 errors='replace',timeout=5,creationflags=CREATE)
+                if p.returncode or not p.stdout.lower().startswith(name+' version'):
+                    break
+            else:
+                return ff,fp
+        except (OSError,subprocess.SubprocessError):
+            continue
+    raise RuntimeError('FFmpeg and FFprobe were not found or could not run. Click Install FFmpeg, or place both executables beside the app, then click Refresh.')
 
 def probe(exe, path):
     p = subprocess.run([exe,'-v','error','-show_format','-show_streams','-of','json',str(path)],capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=CREATE)
@@ -154,7 +185,7 @@ HELP_TEXT = {
     'profile': 'MPEG-2 (recommended): higher-resolution PAL video at 720 × 576. Start with this option. MPEG-1: lower-resolution PAL video at 352 × 288; try it if MPEG-2 does not play properly on your radio. Both profiles convert the sound automatically.',
     'chapters': 'Splits a movie into numbered video files. On the Kenwood, previous/next can skip between these files because in-video fast-forward and rewind are not documented for USB. Choose 5 minutes for easier navigation, 15 minutes for a balance, 30 minutes for fewer files, or Whole movie for as few files as possible (large files may still be split).',
     'test': 'When ticked, only the first 60 seconds (or the entire video if shorter) are converted and copied into a separate test folder. Check picture and sound on your Kenwood before converting a long movie. Untick this option to convert the full video.',
-    'ffmpeg': 'FFmpeg is the tool that converts the video and sound. If the app cannot find it, click Install FFmpeg and follow the Windows installation prompts, then restart the app. You normally only need to install it once.'
+    'ffmpeg': 'FFmpeg is the tool that converts the video and sound. The app checks for both FFmpeg and FFprobe automatically. If they are ready, the install button is greyed out. Otherwise click Install FFmpeg and follow the Windows prompts. The app checks again when installation finishes. You can also click Refresh to recheck.'
 }
 
 
@@ -232,14 +263,15 @@ class HelpTip:
 
 
 class App:
-    def __init__(self,root):
+    def __init__(self,root,auto_check=True):
         self.root=root; root.title(f'Kenwood USB Movie Converter v{VERSION} | KVT-526DVD'); root.geometry('760x520'); root.minsize(680,500)
         self.q=queue.Queue(); self.cancel=threading.Event(); self.busy=False; self.dev=[]; self.help_tips={}
+        self.ffmpeg_state='checking'; self.ffmpeg_paths=None; self.ffmpeg_checking=False; self.installer=None
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
         ttk.Label(f,text=f'Kenwood USB Movie Converter v{VERSION}',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
         self.help_label(f,'Movie file','movie',2); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
-        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh); self.refreshbtn.grid(row=3,column=2)
+        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh_all); self.refreshbtn.grid(row=3,column=2)
         self.help_label(f,'Video profile','profile',4); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
         self.help_label(f,'Chapter length','chapters',5); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
         test_row=ttk.Frame(f); test_row.grid(row=6,column=1,sticky='w',padx=8,pady=8)
@@ -247,9 +279,12 @@ class App:
         self.help_icon(test_row,'Test mode','test').pack(side='left',padx=(5,0))
         ttk.Progressbar(f,variable=self.progress,maximum=100).grid(row=7,column=0,columnspan=3,sticky='ew',pady=(15,8)); ttk.Label(f,textvariable=self.status,wraplength=650).grid(row=8,column=0,columnspan=3,sticky='w')
         buttons=ttk.Frame(f); buttons.grid(row=9,column=0,columnspan=3,sticky='w',pady=18); self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start); self.go.pack(side='left'); self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set); self.stop.pack(side='left',padx=8)
-        self.install=ttk.Button(buttons,text='Install FFmpeg',command=self.install_ffmpeg); self.install.pack(side='left',padx=(8,3)); self.help_icon(buttons,'Install FFmpeg','ffmpeg').pack(side='left')
+        self.install=ttk.Button(buttons,text='Checking FFmpeg...',command=self.install_ffmpeg,width=23,state='disabled'); self.install.pack(side='left',padx=(8,3)); self.help_icon(buttons,'Install FFmpeg','ffmpeg').pack(side='left')
         ttk.Label(f,text='Existing files are never overwritten. Play video only when parked.\nSubtitles are not carried over; the default or first audio track is used.').grid(row=10,column=0,columnspan=3,sticky='w')
-        self.refresh(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
+        self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
+        if auto_check:
+            self.check_ffmpeg()
+            root.after(10000,self.recheck_missing_ffmpeg)
     def help_icon(self,parent,heading,key):
         button=ttk.Button(parent,text='ⓘ',width=3,takefocus=True)
         tip=HelpTip(button,heading,HELP_TEXT[key])
@@ -261,13 +296,39 @@ class App:
         label_row.grid(row=row,column=0,sticky='w',pady=6)
         ttk.Label(label_row,text=heading).pack(side='left')
         self.help_icon(label_row,heading,key).pack(side='left',padx=(5,0))
+    def set_ffmpeg_state(self,state,paths=None):
+        self.ffmpeg_state=state
+        self.ffmpeg_paths=paths if state=='ready' else None
+        self.toggle()
+    def check_ffmpeg(self):
+        if self.busy or self.ffmpeg_checking or self.installer is not None:
+            return
+        self.ffmpeg_checking=True
+        self.set_ffmpeg_state('checking')
+        def detect():
+            try:
+                paths=binaries()
+            except Exception:
+                paths=None
+            self.q.put(('ffmpeg_result',paths))
+        threading.Thread(target=detect,daemon=True).start()
+    def refresh_all(self):
+        self.refresh()
+        self.check_ffmpeg()
+    def recheck_missing_ffmpeg(self):
+        if self.ffmpeg_state=='missing':
+            self.check_ffmpeg()
+        self.root.after(10000,self.recheck_missing_ffmpeg)
     def install_ffmpeg(self):
+        if self.busy or self.ffmpeg_state!='missing' or self.installer is not None:
+            return
         winget=shutil.which('winget')
         if not winget:
-            messagebox.showinfo('FFmpeg','Install FFmpeg from https://ffmpeg.org/download.html and place ffmpeg.exe and ffprobe.exe beside this app.'); return
-        if not messagebox.askyesno('Install dependency','Open Windows Package Manager to install Gyan.FFmpeg? Review its prompts, then restart this app.'): return
+            messagebox.showinfo('FFmpeg','Install FFmpeg from https://ffmpeg.org/download.html and place ffmpeg.exe and ffprobe.exe beside this app. Then click Refresh.'); return
+        if not messagebox.askyesno('Install dependency','Open Windows Package Manager to install Gyan.FFmpeg? Review its prompts. The app will recheck when installation finishes.'): return
         try:
-            subprocess.Popen([winget,'install','--id','Gyan.FFmpeg','--exact','--source','winget'],creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+            self.installer=subprocess.Popen([winget,'install','--id','Gyan.FFmpeg','--exact','--source','winget'],creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+            self.set_ffmpeg_state('installing')
         except OSError as e: messagebox.showerror('Installation could not start',str(e))
     def choose(self):
         p=filedialog.askopenfilename(title='Select a local movie',filetypes=[('All files','*.*')])
@@ -280,12 +341,21 @@ class App:
             source=Path(self.path.get()); idx=self.usb.current()
             if not source.is_file(): raise RuntimeError('Choose an existing movie file.')
             if idx<0: raise RuntimeError('Choose a removable USB drive. Some USB drives report as fixed disks and are intentionally not offered.')
-            drive=check_drive(self.dev[idx]); ff,fp=binaries(); mode=self.mode.get(); test=self.test.get(); chapters={'15 minutes':15,'5 minutes':5,'30 minutes':30,'Whole movie (split if needed)':0}[self.chapter.get()]
+            drive=check_drive(self.dev[idx])
+            if self.ffmpeg_state!='ready' or not self.ffmpeg_paths:
+                raise RuntimeError('FFmpeg is not ready. Install it or click Refresh to recheck.')
+            if not all(Path(p).is_file() for p in self.ffmpeg_paths):
+                self.check_ffmpeg()
+                raise RuntimeError('FFmpeg files changed. Wait for the automatic check to finish.')
+            ff,fp=self.ffmpeg_paths; mode=self.mode.get(); test=self.test.get(); chapters={'15 minutes':15,'5 minutes':5,'30 minutes':30,'Whole movie (split if needed)':0}[self.chapter.get()]
         except Exception as e: messagebox.showerror('Cannot start',str(e)); return
         if not messagebox.askyesno('Confirm USB',f'Copy new converted files to {drive[0]} ({drive[1]})?\nNo existing files will be erased.'): return
         self.busy=True; self.cancel.clear(); self.progress.set(0); self.status.set('Reading source video...'); self.toggle(); threading.Thread(target=self.worker,args=(source,drive,ff,fp,mode,test,chapters),daemon=True).start()
     def toggle(self):
-        for w in (self.entry,self.browse,self.refreshbtn,self.testbox,self.go,self.install): w.configure(state='disabled' if self.busy else 'normal')
+        for w in (self.entry,self.browse,self.refreshbtn,self.testbox): w.configure(state='disabled' if self.busy else 'normal')
+        labels={'checking':'Checking FFmpeg...', 'ready':'FFmpeg already installed', 'missing':'Install FFmpeg', 'installing':'Installing FFmpeg...'}
+        self.install.configure(text=labels[self.ffmpeg_state],state='normal' if not self.busy and self.ffmpeg_state=='missing' else 'disabled')
+        self.go.configure(state='normal' if not self.busy and self.ffmpeg_state=='ready' else 'disabled')
         for w in (self.usb,self.profile,self.ch): w.configure(state='disabled' if self.busy else 'readonly')
         self.stop.configure(state='normal' if self.busy else 'disabled')
     def worker(self,source,drive,ff,fp,mode,test,chapters):
@@ -312,10 +382,16 @@ class App:
             self.q.put(('done',f'Copied {completed} file(s) to {folder}. Eject the USB safely in Windows.'))
         except Exception as e: self.q.put(('error',f'{e}\n{completed} completed file(s) were kept. Any created folder may remain.'))
     def poll(self):
+        if self.installer is not None and self.installer.poll() is not None:
+            self.installer=None
+            self.check_ffmpeg()
         try:
             while True:
                 kind,value=self.q.get_nowait()
-                if kind=='progress': self.progress.set(value)
+                if kind=='ffmpeg_result':
+                    self.ffmpeg_checking=False
+                    self.set_ffmpeg_state('ready' if value else 'missing',value)
+                elif kind=='progress': self.progress.set(value)
                 elif kind=='status': self.status.set(value)
                 else:
                     self.busy=False; self.toggle(); self.status.set(value); self.refresh()
@@ -334,8 +410,20 @@ if __name__=='__main__':
     root=tk.Tk()
     if '--smoke-test' in sys.argv:
         root.withdraw()
-        app=App(root)
+        app=App(root,auto_check=False)
         root.update()
+        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+        app.set_ffmpeg_state('missing')
+        assert app.install.instate(['!disabled']) and app.go.instate(['disabled'])
+        app.set_ffmpeg_state('installing')
+        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+        app.set_ffmpeg_state('ready',binaries())
+        assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
+        assert app.install.cget('text')=='FFmpeg already installed'
+        app.busy=True; app.toggle()
+        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+        app.busy=False; app.toggle()
+        assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
         assert f'v{VERSION}' in root.title()
         assert set(app.help_tips)==set(HELP_TEXT)
         for key,tip in app.help_tips.items():
