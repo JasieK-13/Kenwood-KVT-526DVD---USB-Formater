@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from version import VERSION
 import preferences as prefs
+import playback as playback_core
 
 BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 CAP = 1_800_000_000
@@ -357,7 +358,11 @@ class App:
             'colour':self.radio.colour_var.get(),'scanlines':self.radio.scan_var.get(),
             'brightness':self.radio.brightness,'height':height})
         prefs.save(self.settings_file,self.settings)
+    def check_player_drive(self,drive):
+        return check_drive(drive)
     def start(self):
+        if self.radio.player.active():
+            messagebox.showinfo('Playback active','Stop playback or verification before converting.',parent=self.root); return
         try:
             source=Path(self.path.get()); idx=self.usb.current()
             if not source.is_file(): raise RuntimeError('Choose an existing movie file.')
@@ -381,7 +386,7 @@ class App:
         for w in (self.usb,self.profile,self.ch): w.configure(state='disabled' if self.busy else 'readonly')
         self.stop.configure(state='normal' if self.busy else 'disabled')
     def worker(self,source,drive,ff,fp,mode,test,chapters):
-        completed=0
+        completed=0; records=[]
         try:
             duration,v,a=source_info(probe(fp,source)); duration=min(duration,60) if test else duration
             rate,parts,est=make_plan(duration,check_drive(drive)[4],mode,chapters)
@@ -400,7 +405,12 @@ class App:
                     validate(fp,temp,mode,seconds)
                     self.q.put(('status',f'Copying verified part {i}/{len(parts)} to USB...'))
                     name=f'{i:03d} {base}.mpg' if len(parts)>1 else base+'.mpg'
-                    copy_new(temp,folder/name,drive,self.cancel); completed+=1; temp.unlink()
+                    entry=playback_core.record(temp,mode,seconds,self.cancel); entry['name']=name
+                    copy_new(temp,folder/name,drive,self.cancel); completed+=1; records.append(entry); temp.unlink()
+                # Publish the manifest only after all chapters have been copied successfully.
+                manifest=Path(td)/playback_core.MANIFEST
+                playback_core.write_manifest(manifest,records,VERSION)
+                copy_new(manifest,folder/playback_core.MANIFEST,drive,self.cancel)
             self.q.put(('done',f'Copied {completed} file(s) to {folder}. Eject the USB safely in Windows.'))
         except Exception as e: self.q.put(('error',f'{e}\n{completed} completed file(s) were kept. Any created folder may remain.'))
     def poll(self):
@@ -426,6 +436,8 @@ class App:
         return 'break'
     def close(self):
         if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.',parent=self.root); return
+        if not self.radio.player.close():
+            messagebox.showinfo('USB player','Stopping playback. Try closing again once it has stopped.',parent=self.root); return
         self.save_settings()
         self.root.destroy()
 

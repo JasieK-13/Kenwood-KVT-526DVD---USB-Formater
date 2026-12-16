@@ -4,6 +4,18 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [2.2.0] — 2026-12-16
+
+### Added
+- PLAYER and PREVIEW USB controls with real FFmpeg decoding of converted MPG files, audio, 480 × 234 LCD preview and Full/Normal modes.
+- USB folder/chapter list, play/pause, previous/next, repeat and folder repeat, FNC overlay and USB suspend controls.
+- Conversion manifest with per-file SHA-256, size, profile and duration; only recorded, verified files are offered. Older outputs require reconversion.
+- Optional full decode check and persistent playback position, volume and display choices.
+- Playback and conversion are mutually exclusive; USB removal and exit stop the decoder first.
+- Playback catalogue, validation, decoder command and persistence tests.
+
+The approved radio artwork, encoding profiles and non-overwriting copy behaviour are retained. The manifest is a checksum record, not signed provenance. Software preview is not a guarantee of physical receiver compatibility.
+
 ## [2.1.0] — 2026-12-16
 
 ### Added
@@ -111,3 +123,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [2.0.1]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.1
 
 [2.1.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.1.0
+
+[2.2.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.2.0

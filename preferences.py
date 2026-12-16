@@ -77,3 +77,38 @@ def primary_work_area(root):
                 return rect.left,rect.top,rect.right,rect.bottom
         except (OSError,AttributeError):pass
     return 0,0,root.winfo_screenwidth(),root.winfo_screenheight()
+
+
+def normalize_playback(data):
+    result={'volume':18,'normal':False,'repeat':False,'frepeat':False}
+    if not isinstance(data,dict):return result
+    vol=data.get('volume')
+    if type(vol) is int:result['volume']=max(0,min(35,vol))
+    for k in ('normal','repeat','frepeat'):
+        if type(data.get(k)) is bool:result[k]=data[k]
+    key=normalize({'usb':data.get('usb')})['usb']
+    if key is not None:
+        result['usb']=key
+        for k in ('folder','name','sha256'):
+            value=data.get(k)
+            if isinstance(value,str) and len(value)<1024:result[k]=value
+        pos=data.get('position')
+        if type(pos) in (int,float) and 0<=pos<=86400*365:result['position']=pos
+    return result
+
+def load_playback(path):
+    try:return normalize_playback(json.loads(Path(path).read_text(encoding='utf-8')))
+    except (OSError,ValueError,UnicodeError):return normalize_playback({})
+
+def save_playback(path,data):
+    path=Path(path);temp=None
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,prefix='playback-',suffix='.tmp',delete=False) as f:
+            temp=Path(f.name);json.dump(normalize_playback(data),f);f.flush();os.fsync(f.fileno())
+        os.replace(temp,path);return True
+    except OSError:return False
+    finally:
+        if temp is not None:
+            try:temp.unlink(missing_ok=True)
+            except OSError:pass

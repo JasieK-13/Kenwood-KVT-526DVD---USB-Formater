@@ -23,9 +23,11 @@ jobs:
           choco install ffmpeg -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "$env:ChocolateyInstall\bin" >> $env:GITHUB_PATH
+      - name: Install build and playback dependencies
+        run: python -m pip install -r requirements-build.txt
       - name: Test conversion and safety
         run: |
-          python -m compileall -q KenwoodConverter.py radio_ui.py preferences.py tests
+          python -m compileall -q KenwoodConverter.py radio_ui.py preferences.py playback.py player_ui.py tests
           python -m unittest discover -s tests -v
       - name: Smoke test source GUI
         run: |
@@ -36,9 +38,8 @@ jobs:
           if ($code -ne 0) { throw "Source GUI failed: $code" }
       - name: Build portable EXE
         run: |
-          python -m pip install -r requirements-build.txt
           python generate_version_info.py
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --version-file windows_version_info.txt --name KenwoodConverter KenwoodConverter.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --collect-all sounddevice --collect-all _sounddevice_data --version-file windows_version_info.txt --name KenwoodConverter KenwoodConverter.py
       - name: Smoke test packaged GUI and checksum
         run: |
           $env:KENWOOD_SMOKE_LOG = "$PWD\packaged-smoke.log"

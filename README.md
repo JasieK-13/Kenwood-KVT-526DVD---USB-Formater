@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v2.1.0 — centred startup and saved preferences.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v2.2.0 — USB playback preview.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v2.2.0 | Built-in Kenwood-style player, converted-file checksums, USB folder navigation, playback memory and full decode verification. |
 | v2.1.0 | Centred startup, saved encoding choices, last movie, USB identity, window size and display preferences. |
 | v2.0.1 | Removed Windows title bar, made the area outside the radio transparent and wired OFF OPEN/CLOSE to exit. Drag the top casing to move and the lower-right corner to resize. |
 | v2.0.0 | Complete hand-drawn radio-style interface, with fixed proportions, USB conversion, output details, display setup and help. Same conversion engine. |
@@ -33,11 +34,21 @@ Profile, chapter length, test mode, last movie (if still available), illuminatio
 The app now looks like a KVT-526DVD head unit: matte graphite casing, recessed controls, illuminated red transport symbols and a cyan scanline display. Everything is drawn in code using Tkinter canvas shapes and native controls. No photographs, raster artwork, emojis or web browser runtime are needed.
 
 - **USB:** select your movie and drive, choose settings, and start/stop real conversion.
-- **VIDEO:** view the selected encoding profile and chapter settings.
+- **PLAYER:** play verified converted MPEG files directly from the selected USB drive.
 - **SETUP:** change illumination, toggle scanlines, reset appearance or refresh FFmpeg/USB detection.
 - **INFO:** help and compatibility notes.
 
 The lower radio buttons also navigate between panels, adjust display accents, select the recommended profile or change chapter length. Eject only shows safe-removal instructions; it does not eject a drive. The radio floats directly on your Windows desktop without a title bar. Drag the top casing to move it, or drag the lower-right edge to resize while keeping the 784:700 proportions. Click the illuminated **OFF OPEN/CLOSE** control to exit (Alt+F4 is a backup); active conversions must finish or be cancelled first. Transparency uses Windows colour-key support; unsupported platforms fall back to a dark background. The classic interface remains available in the [v1.2.1 release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1).
+
+## USB playback preview
+
+After converting a movie with v2.2.0 or newer, select its USB drive on CONVERT, open PLAYER (or PREVIEW USB), then LOAD USB. The player automatically checks and starts the first recorded chapter, or resumes the matching previous chapter. Touch the preview to fill the LCD. FNC shows the easy controls; touch the centre to hide them. Use FLIST to browse movie folders, PREV/NEXT to change chapters, REP/F-REP to repeat, and SCRN in full-screen to switch Full/Normal. Lower transport buttons control playback while PLAYER is open. USB OFF stops access; use Windows Safely Remove Hardware after it reports suspended.
+
+Only MPG files recorded in a completed conversion's KENWOOD_PLAYBACK.json manifest are accepted. The player checks file size, SHA-256, MPEG program stream, video/audio profile, frame rate, reported bitrate and duration before decoding. Older outputs without this manifest need reconversion; incomplete conversions are not offered. The manifest is an ordinary checksum record, not a signed authenticity certificate. It does not change the MPG files. VERIFY performs an optional full audio/video decode check (can take time for long chapters). No original MP4 is played. Playback uses the installed FFmpeg decoder and bundled audio/rendering libraries, not VLC. The preview renders to 480 × 234 logical LCD pixels. Position, volume and display/repeat choices persist locally in playback.json; matching USB identity and chapter checksum are required for resume.
+
+This is a software approximation of the documented KVT-526DVD controls, not original firmware or hardware decoder emulation. Successful PC playback does not guarantee playback on the physical Kenwood. Actual playback and audio-device behaviour require Windows testing.
+
+[Original Kenwood instruction manual](https://kasc.kenwood.com/files/prod/1704/5/Instruction_Manual-ENG.pdf), especially pp. 25–27, 36–38 and 92.
 
 ## Getting started
 
