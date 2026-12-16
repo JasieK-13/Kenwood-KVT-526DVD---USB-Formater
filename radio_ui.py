@@ -5,11 +5,29 @@ threads. This view uses its real Tk variables and callbacks, not a simulation.
 All physical artwork uses a 784 x 700 logical coordinate system.
 """
 import math
+import sys
+import ctypes
 import tkinter as tk
 from tkinter import ttk, font, messagebox
 from datetime import datetime
 
 W,H=784,700
+TRANSPARENT_KEY='#ff00ff'
+FALLBACK_BG='#151719'
+
+def configure_window(root):
+    """Remove window chrome; key out only the unpainted outer canvas."""
+    root.overrideredirect(True)
+    if sys.platform=='win32':
+        try:
+            root.wm_attributes('-transparentcolor',TRANSPARENT_KEY)
+            root.configure(background=TRANSPARENT_KEY)
+            return TRANSPARENT_KEY
+        except tk.TclError:
+            pass
+    root.configure(background=FALLBACK_BG)
+    return FALLBACK_BG
+
 PALETTE={'Cyan':'#00bed0','Red':'#e5393c','Green':'#55ba65','Amber':'#e0a23e'}
 PAGES=('usb','video','setup','help')
 TITLES={'usb':'USB Converter','video':'Video Information','setup':'Display SETUP','help':'Information'}
@@ -28,7 +46,13 @@ class RadioView:
         self.app=app; self.root=app.root; self.version=version
         self.page='usb'; self.accent=PALETTE['Cyan']; self.stripes=True; self.brightness=1.0
         self.scale=1; self.ox=self.oy=0; self.pending=None; self.windows=[]; self.nav=[]
-        self.c=tk.Canvas(self.root,bg='#151719',highlightthickness=0,bd=0)
+        self.drag=None
+        self.background=configure_window(self.root)
+        self.c=tk.Canvas(self.root,bg=self.background,highlightthickness=0,bd=0)
+        self.c.bind('<ButtonPress-1>',self.click)
+        self.c.bind('<B1-Motion>',self.drag_motion)
+        self.c.bind('<ButtonRelease-1>',self.drag_end)
+        self.c.bind('<Motion>',self.hover)
         self.c.pack(fill='both',expand=True)
         self.font=font.Font(root=self.root,family='Arial',size=-14)
         self.smallfont=font.Font(root=self.root,family='Arial',size=-12)
@@ -151,15 +175,63 @@ class RadioView:
         # bind a real widget-free region via the canvas click dispatcher.
         self.nav.append((x,y,w,h,command,tag))
 
-    def click(self,event):
+    def pointer_region(self,event):
         x=(event.x-self.ox)/self.scale; y=(event.y-self.oy)/self.scale
+        if 23<=x<=760 and 1<=y<=31:
+            return 'move',None
+        if 769<=x<=783 and 680<=y<=699:
+            return 'resize',None
         for a,b,w,h,callback,tag in reversed(self.nav):
             if a<=x<=a+w and b<=y<=b+h:
-                callback(); return
+                return 'button',callback
+        return None,None
+
+    def click(self,event):
+        kind,callback=self.pointer_region(event)
+        if kind in ('move','resize'):
+            self.drag=(kind,event.x_root,event.y_root,self.root.winfo_x(),
+                       self.root.winfo_y(),self.root.winfo_width(),self.root.winfo_height())
+            for tip in self.app.help_tips.values():tip.hide()
+            return 'break'
+        if callback is not None:
+            callback()
+            return 'break'
+
+    def move_window(self,x,y):
+        # Win32 coordinates may be negative on monitors left/above the primary.
+        if sys.platform=='win32':
+            from ctypes import wintypes
+            user32=ctypes.windll.user32
+            get_ancestor=user32.GetAncestor
+            get_ancestor.argtypes=[wintypes.HWND,wintypes.UINT]
+            get_ancestor.restype=wintypes.HWND
+            hwnd=get_ancestor(self.root.winfo_id(),2)  # GA_ROOT
+            set_pos=user32.SetWindowPos
+            set_pos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
+            set_pos.restype=wintypes.BOOL
+            if hwnd and set_pos(hwnd,None,x,y,0,0,0x0001|0x0004|0x0010):
+                return
+        self.root.geometry(f'+{x}+{y}')
+
+    def drag_motion(self,event):
+        if self.drag is None:return
+        kind,sx,sy,x,y,w,h=self.drag
+        dx=event.x_root-sx;dy=event.y_root-sy
+        if kind=='move':
+            self.move_window(x+dx,y+dy)
+        else:
+            # Resize the complete radio, never stretch the screen or fascia.
+            delta=(dx*W+dy*H)/(W*W+H*H)
+            scale=max(420/H,min(2.5,min(w/W,h/H)+delta))
+            self.root.geometry(f'{round(W*scale)}x{round(H*scale)}')
+        return 'break'
+
+    def drag_end(self,event=None):
+        self.drag=None
 
     def hover(self,event):
-        x=(event.x-self.ox)/self.scale; y=(event.y-self.oy)/self.scale
-        self.c.configure(cursor='hand2' if any(a<=x<=a+w and b<=y<=b+h for a,b,w,h,_,_ in self.nav) else '')
+        kind,_=self.pointer_region(event)
+        self.c.configure(cursor={'move':'fleur','resize':'size_nw_se' if sys.platform=='win32' else 'bottom_right_corner','button':'hand2'}.get(kind,''))
 
     def hardware(self):
         a=self.accent
@@ -192,12 +264,13 @@ class RadioView:
         self.text(265,508,'DivX',12,'#b6b9bd',True,'center')
         self.text(394,495,'OFF\nOPEN\n/CLOSE',8,'#b1b4b7')
         for x,t in [(465,'SCRN'),(520,'TEL'),(635,'V.OFF')]: self.text(x,495,t,8,'#b1b4b7')
-        for x,lab,cb in [(444,'',lambda:self.show('usb')),(497,'S',lambda:self.show('setup')),(550,'F',lambda:self.show('video'))]:
+        for x,lab,cb in [(444,'',self.app.close),(497,'S',lambda:self.show('setup')),(550,'F',lambda:self.show('video'))]:
             self.rect(x,488,11,22,a,'#182023')
             self.poly([(x-4,511),(x+11,511),(x+15,517),(x+15,541),(x-7,541),(x-7,517)],'#08090b','#171a1d')
             if lab:self.text(x+4,526,lab,10,a,True,'center')
             else:self.rect(x+2,519,4,10,a)
-            self.hit(x-7,485,25,58,cb,lab)
+            self.hit(x-7,485,25,58,cb,lab or 'power off')
+        self.hit(389,491,43,39,self.app.close,'power off label')
         for x,lab,cb in [(594,'SRC',lambda:self.show('usb')),(636,'NAV',lambda:self.show('help'))]:
             self.poly([(x,541),(x,517),(x+8,508),(x+31,508),(x+31,541)],'#08090b','#34383c')
             self.text(x+16,526,lab,10,a,True,'center')
@@ -319,7 +392,7 @@ class RadioView:
             self.line([(63,221),(633,221)],'#4b6466')
             self.text(66,232,'Chapter splitting',15,'#e9eeee',True);self.text(630,232,'Easier navigation',14,'#e9eeee',False,'ne')
             self.line([(63,257),(633,257)],'#4b6466')
-            self.text(66,270,'Original files are preserved. No drive formatting or firmware changes. Watch video only when safely parked. Subtitles are not retained; the default or first audio track is used.',14,wrap=550)
+            self.text(66,270,'Original files are preserved. No drive formatting or firmware changes. Watch video only when safely parked. Drag the top casing to move; use OFF OPEN/CLOSE to exit. Subtitles are not retained.',14,wrap=550)
             self.text(66,355,'Independent project — not affiliated with Kenwood.',11,'#b8c7ca')
 
     def redraw(self):
@@ -334,7 +407,7 @@ class RadioView:
         for item,widget,x,y,w,h,page in self.windows:
             self.c.coords(item,*self.coords([x,y]))
             self.c.itemconfigure(item,width=max(1,round(w*self.scale)),height=max(1,round(h*self.scale)),state='normal' if page==self.page else 'hidden')
-        self.c.bind('<Button-1>',self.click);self.c.bind('<Motion>',self.hover)
+        # Pointer bindings are installed once, including drag and resize.
 
     def update_percent(self,*_):
         if getattr(self,'percent_item',None):

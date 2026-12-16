@@ -265,7 +265,7 @@ class App:
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         from radio_ui import RadioView
         self.radio=RadioView(self,VERSION)
-        self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
+        self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); root.bind('<Alt-F4>',self.close_shortcut)
         if auto_check:
             self.check_ffmpeg()
             root.after(10000,self.recheck_missing_ffmpeg)
@@ -315,7 +315,7 @@ class App:
             self.set_ffmpeg_state('installing')
         except OSError as e: messagebox.showerror('Installation could not start',str(e))
     def choose(self):
-        p=filedialog.askopenfilename(title='Select a local movie',filetypes=[('All files','*.*')])
+        p=filedialog.askopenfilename(parent=self.root,title='Select a local movie',filetypes=[('All files','*.*')])
         if p: self.path.set(p)
     def refresh(self):
         self.dev=drives(); self.usb['values']=[f'{d[0]}  {d[1]}  |  {d[2]}  |  {d[4]/1e9:.2f} GB free' for d in self.dev]; self.usb.set('')
@@ -384,8 +384,11 @@ class App:
                     else: messagebox.showerror('Conversion stopped',value)
         except queue.Empty: pass
         self.root.after(150,self.poll)
+    def close_shortcut(self,event=None):
+        self.close()
+        return 'break'
     def close(self):
-        if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.'); return
+        if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.',parent=self.root); return
         self.root.destroy()
 
 if __name__=='__main__':
@@ -411,6 +414,10 @@ if __name__=='__main__':
         app.busy=False; app.toggle()
         assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
         assert f'v{VERSION}' in root.title()
+        assert root.overrideredirect()
+        if os.name=='nt':
+            assert root.wm_attributes('-transparentcolor').lower()=='#ff00ff'
+            assert app.radio.c.cget('background')=='#ff00ff'
         assert set(app.help_tips)==set(HELP_TEXT)
         for key,tip in app.help_tips.items():
             assert tip.message==HELP_TEXT[key]
@@ -467,6 +474,29 @@ if __name__=='__main__':
         tip.show()
         tip.widget.event_generate('<Leave>')
         assert tip.popup is None and tip.pending is None
-        root.destroy()
+        # Exercise actual hit regions and ensure closing is blocked during writes.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        def pointer(x,y,dx=0,dy=0):
+            px,py=app.radio.coords([x,y])
+            return SimpleNamespace(x=round(px),y=round(py),
+                                   x_root=root.winfo_rootx()+round(px)+dx,
+                                   y_root=root.winfo_rooty()+round(py)+dy)
+        assert app.radio.pointer_region(pointer(100,15))[0]=='move'
+        assert app.radio.pointer_region(pointer(776,690))[0]=='resize'
+        assert app.radio.pointer_region(pointer(448,525))[0]=='button'
+        with patch.object(app.radio,'move_window') as move:
+            app.radio.click(pointer(100,15))
+            app.radio.drag_motion(pointer(100,15,30,20))
+            move.assert_called_once_with(root.winfo_x()+30,root.winfo_y()+20)
+            app.radio.drag_end()
+        assert app.radio.drag is None
+        app.busy=True
+        with patch.object(messagebox,'showinfo') as warning:
+            app.radio.click(pointer(448,525))
+            warning.assert_called_once()
+            assert root.winfo_exists()
+        app.busy=False
+        app.radio.click(pointer(448,525))  # real physical power button exits
     else:
         App(root); root.mainloop()

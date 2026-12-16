@@ -4,6 +4,18 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [2.0.1] — 2026-12-16
+
+### Changed
+- Removed the standard Windows title bar and window borders.
+- Transparent exterior on Windows: only the drawn radio silhouette remains visible.
+- OFF OPEN/CLOSE button and its printed label now close the application using the existing safe-close logic.
+- Drag the top monitor casing to move the window; drag the lower-right edge to resize proportionally.
+- Alt+F4 remains a backup exit shortcut. Closing is blocked during active conversion until cancellation/cleanup completes.
+- Added packaged GUI checks for the transparent window, drag hit regions and safe physical power-button exit.
+
+The radio artwork, conversion engine, encoding profiles and USB safety checks are unchanged. Transparency depends on Windows colour-key support; a dark exterior is retained when unavailable.
+
 ## [2.0.0] — 2026-12-16
 
 ### Changed
@@ -83,3 +95,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [1.2.1]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1
 
 [2.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.0
+
+[2.0.1]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.0.1

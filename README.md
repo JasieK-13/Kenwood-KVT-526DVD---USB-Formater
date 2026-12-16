@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v2.0.0 — Kenwood-style interface.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v2.0.1 — floating radio window.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v2.0.1 | Removed Windows title bar, made the area outside the radio transparent and wired OFF OPEN/CLOSE to exit. Drag the top casing to move and the lower-right corner to resize. |
 | v2.0.0 | Complete hand-drawn radio-style interface, with fixed proportions, USB conversion, output details, display setup and help. Same conversion engine. |
 | v1.2.1 | Restored clean alignment, removed boxes around information icons and made help hover-only. FFmpeg status is separate from the fixed-size install button. |
 | v1.2.0 | Automatically checks whether FFmpeg is ready, greys out the install button when installed, and rechecks after installation. |
@@ -20,7 +21,7 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 | v1.0.0 | First version: automatic movie conversion and USB copying, adjustable chapters, storage-aware compression, MPEG-1/2 profiles and a 60-second test mode. |
 | build-1 / build-2 | Earlier unversioned builds of the same base application; retained for reference. |
 
-See the [full changelog](CHANGELOG.md) for details. The version number is visible in the app title and Windows executable properties.
+See the [full changelog](CHANGELOG.md) for details. The version number is visible inside the radio display and in Windows executable properties.
 
 ## New look
 
@@ -31,7 +32,7 @@ The app now looks like a KVT-526DVD head unit: matte graphite casing, recessed c
 - **SETUP:** change illumination, toggle scanlines, reset appearance or refresh FFmpeg/USB detection.
 - **INFO:** help and compatibility notes.
 
-The lower radio buttons also navigate between panels, adjust display accents, select the recommended profile or change chapter length. Eject only shows safe-removal instructions; it does not eject a drive. Resize the window and the radio keeps its 784:700 proportions, with empty space if needed. The classic interface remains available in the [v1.2.1 release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1).
+The lower radio buttons also navigate between panels, adjust display accents, select the recommended profile or change chapter length. Eject only shows safe-removal instructions; it does not eject a drive. The radio floats directly on your Windows desktop without a title bar. Drag the top casing to move it, or drag the lower-right edge to resize while keeping the 784:700 proportions. Click the illuminated **OFF OPEN/CLOSE** control to exit (Alt+F4 is a backup); active conversions must finish or be cancelled first. Transparency uses Windows colour-key support; unsupported platforms fall back to a dark background. The classic interface remains available in the [v1.2.1 release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1).
 
 ## Getting started
 
