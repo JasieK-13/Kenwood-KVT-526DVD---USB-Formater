@@ -5,6 +5,7 @@ from tkinter import ttk, filedialog, messagebox
 from version import VERSION
 import preferences as prefs
 import playback as playback_core
+import trim_range as trim_range
 
 BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 CAP = 1_800_000_000
@@ -54,8 +55,8 @@ def binaries():
             continue
     raise RuntimeError('FFmpeg and FFprobe were not found or could not run. Click Install FFmpeg, or place both executables beside the app, then click Refresh.')
 
-def probe(exe, path):
-    p = subprocess.run([exe,'-v','error','-show_format','-show_streams','-of','json',str(path)],capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=CREATE)
+def probe(exe, path, timeout=None):
+    p = subprocess.run([exe,'-v','error','-show_format','-show_streams','-of','json',str(path)],capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=CREATE,timeout=timeout)
     if p.returncode: raise RuntimeError('Cannot read video: '+p.stderr[-1200:])
     return json.loads(p.stdout)
 
@@ -280,6 +281,7 @@ class App:
         self.refresh(); self.toggle()
         for var in (self.path,self.mode,self.chapter,self.test):
             var.trace_add('write',self.schedule_save)
+        self.path.trace_add('write',self.radio.trim.path_changed)
         self.usb.bind('<<ComboboxSelected>>',self.usb_selected,add='+')
         root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close); root.bind('<Alt-F4>',self.close_shortcut)
         if auto_check:
@@ -300,6 +302,7 @@ class App:
         self.ffmpeg_state=state
         self.ffmpeg_paths=paths if state=='ready' else None
         self.toggle()
+        if state=='ready' and self.radio.page=='trim':self.radio.trim.load()
     def check_ffmpeg(self):
         if self.busy or self.ffmpeg_checking or self.installer is not None:
             return
@@ -356,8 +359,10 @@ class App:
         self.settings=prefs.normalize({'profile':self.mode.get(),'chapter':self.chapter.get(),
             'test':self.test.get(),'movie':self.path.get(),'usb':self.remembered_usb,
             'colour':self.radio.colour_var.get(),'scanlines':self.radio.scan_var.get(),
-            'brightness':self.radio.brightness,'height':height})
+            'brightness':self.radio.brightness,'height':height,'trim':self.radio.trim.record})
         prefs.save(self.settings_file,self.settings)
+    def trim_duration(self,ffprobe,path):
+        return source_info(probe(ffprobe,path,timeout=30))[0]
     def check_player_drive(self,drive):
         return check_drive(drive)
     def start(self):
@@ -373,10 +378,12 @@ class App:
             if not all(Path(p).is_file() for p in self.ffmpeg_paths):
                 self.check_ffmpeg()
                 raise RuntimeError('FFmpeg files changed. Wait for the automatic check to finish.')
+            selected=self.radio.trim.record
+            if selected and not trim_range.matches(selected,source):raise RuntimeError('Source changed since trimming. Reopen TRIM and apply a new range.')
             ff,fp=self.ffmpeg_paths; mode=self.mode.get(); test=self.test.get(); chapters={'15 minutes':15,'5 minutes':5,'30 minutes':30,'Whole movie (split if needed)':0}[self.chapter.get()]
         except Exception as e: messagebox.showerror('Cannot start',str(e)); return
-        if not messagebox.askyesno('Confirm USB',f'Copy new converted files to {drive[0]} ({drive[1]})?\nNo existing files will be erased.'): return
-        self.busy=True; self.cancel.clear(); self.progress.set(0); self.status.set('Reading source video...'); self.toggle(); threading.Thread(target=self.worker,args=(source,drive,ff,fp,mode,test,chapters),daemon=True).start()
+        if not messagebox.askyesno('Confirm USB',f'Copy new converted files to {drive[0]} ({drive[1]})?\nRange: {self.radio.trim.summary()}'+ ('\nTest: first 60 seconds of this range.' if test else '')+'\nNo existing files will be erased.',parent=self.root): return
+        self.busy=True; self.cancel.clear(); self.progress.set(0); self.status.set('Reading source video...'); self.toggle(); threading.Thread(target=self.worker,args=(source,drive,ff,fp,mode,test,chapters,selected),daemon=True).start()
     def toggle(self):
         for w in (self.entry,self.browse,self.refreshbtn,self.testbox): w.configure(state='disabled' if self.busy else 'normal')
         labels={'checking':'Checking...', 'ready':'Already installed', 'missing':'Not installed', 'installing':'Installing...'}
@@ -385,13 +392,15 @@ class App:
         self.go.configure(state='normal' if not self.busy and self.ffmpeg_state=='ready' else 'disabled')
         for w in (self.usb,self.profile,self.ch): w.configure(state='disabled' if self.busy else 'readonly')
         self.stop.configure(state='normal' if self.busy else 'disabled')
-    def worker(self,source,drive,ff,fp,mode,test,chapters):
+        self.radio.trim.set_enabled()
+    def worker(self,source,drive,ff,fp,mode,test,chapters,selected=None):
         completed=0; records=[]
         try:
-            duration,v,a=source_info(probe(fp,source)); duration=min(duration,60) if test else duration
+            source_duration,v,a=source_info(probe(fp,source))
+            source_start,duration=trim_range.resolve(source,source_duration,selected,test)
             rate,parts,est=make_plan(duration,check_drive(drive)[4],mode,chapters)
             self.q.put(('status',f'{len(parts)} file(s), {rate} kbps video, budget estimate {est/1e9:.2f} GB.'))
-            base=safe_name(source.stem)+(' TEST' if test else '')
+            base=safe_name(source.stem)+(' TRIM' if selected else '')+(' TEST' if test else '')
             root=Path(drive[0]); folder=root/base; i=2
             while folder.exists(): folder=root/f'{base} ({i})'; i+=1
             check_drive(drive); folder.mkdir()
@@ -401,7 +410,7 @@ class App:
                     check_drive(drive); temp=Path(td)/'movie.mpg'
                     if shutil.disk_usage(td).free<seconds*(rate+AUDIO)*1000/8*1.2+RESERVE: raise RuntimeError('Not enough temporary space on PC.')
                     self.q.put(('status',f'Encoding part {i}/{len(parts)} at {rate} kbps...'))
-                    run_encode(command(ff,source,temp,v,a,start,seconds,rate,mode),seconds,lambda x:self.q.put(('progress',100*(start+x*seconds)/duration)),self.cancel)
+                    run_encode(command(ff,source,temp,v,a,source_start+start,seconds,rate,mode),seconds,lambda x:self.q.put(('progress',100*(start+x*seconds)/duration)),self.cancel)
                     validate(fp,temp,mode,seconds)
                     self.q.put(('status',f'Copying verified part {i}/{len(parts)} to USB...'))
                     name=f'{i:03d} {base}.mpg' if len(parts)>1 else base+'.mpg'
@@ -423,6 +432,7 @@ class App:
                 if kind=='ffmpeg_result':
                     self.ffmpeg_checking=False
                     self.set_ffmpeg_state('ready' if value else 'missing',value)
+                elif kind=='trim_result': self.radio.trim.result(value)
                 elif kind=='progress': self.progress.set(value)
                 elif kind=='status': self.status.set(value)
                 else:
@@ -509,7 +519,7 @@ def smoke_test(root,settings_file):
     # Real view navigation and geometry, including a non-proportional window.
     for size in ('784x700','620x650','1000x720'):
         root.geometry(size+'+40+40'); root.update_idletasks(); app.radio.redraw(); root.update_idletasks()
-        for page in ('video','setup','help','usb'):
+        for page in ('video','trim','setup','help','usb'):
             app.radio.show(page); root.update()
             assert app.radio.page==page
             assert abs(784*app.radio.scale/(700*app.radio.scale)-784/700)<1e-9
@@ -517,6 +527,13 @@ def smoke_test(root,settings_file):
                 assert app.radio.c.itemcget(item,'state')==('normal' if owner==page else 'hidden')
                 if owner==page:
                     assert x+w<=644 and y+h<=381
+    app.radio.show('trim')
+    trim=app.radio.trim
+    # Synthetic duration verifies the actual editor without relying on a USB or source file.
+    trim.duration=180; trim.in_scale.configure(to=180); trim.out_scale.configure(to=180); trim.set_range(30,120); trim.set_enabled()
+    trim.start.set('00:00:45'); trim.end.set('00:02:00'); assert trim.update_from_text()
+    assert trim.start_slider.get()==45 and trim.end_slider.get()==120
+    trim.full(); assert trim.start_slider.get()==0 and trim.end_slider.get()==180
     app.radio.show('video'); app.radio.player.show_film(); root.update_idletasks()
     assert app.radio.player.image_item is not None
     app.radio.player.flip_overlay(); assert not app.radio.player.overlay

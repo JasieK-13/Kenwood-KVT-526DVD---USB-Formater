@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v2.2.0 — USB playback preview.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v2.3.0 — source video trimming.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v2.3.0 | Non-destructive source trimming, precise start/end fields and adjustable IN/OUT sliders. |
 | v2.2.0 | Built-in Kenwood-style player, converted-file checksums, USB folder navigation, playback memory and full decode verification. |
 | v2.1.0 | Centred startup, saved encoding choices, last movie, USB identity, window size and display preferences. |
 | v2.0.1 | Removed Windows title bar, made the area outside the radio transparent and wired OFF OPEN/CLOSE to exit. Drag the top casing to move and the lower-right corner to resize. |
@@ -39,6 +40,10 @@ The app now looks like a KVT-526DVD head unit: matte graphite casing, recessed c
 - **INFO:** help and compatibility notes.
 
 The lower radio buttons also navigate between panels, adjust display accents, select the recommended profile or change chapter length. Eject only shows safe-removal instructions; it does not eject a drive. The radio floats directly on your Windows desktop without a title bar. Drag the top casing to move it, or drag the lower-right edge to resize while keeping the 784:700 proportions. Click the illuminated **OFF OPEN/CLOSE** control to exit (Alt+F4 is a backup); active conversions must finish or be cancelled first. Transparency uses Windows colour-key support; unsupported platforms fall back to a dark background. The classic interface remains available in the [v1.2.1 release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.1).
+
+## Trim a source movie
+
+Select your movie on CONVERT, then open TRIM. The app reads the source duration using FFprobe. Use the IN and OUT sliders or type exact timestamps (seconds, MM:SS or HH:MM:SS.mmm). The highlighted bar shows the part retained. Click APPLY RANGE to return to CONVERT; FULL MOVIE followed by APPLY RANGE removes trimming. Only the applied range is converted. Chapter lengths, space budgeting and progress use the selected duration; test mode converts up to 60 seconds starting at IN. Original video is never edited. Trim points are remembered only for the matching source path, size and modification time, and reset when a different movie is selected. The USB PLAYER still only plays verified converter outputs. The trim editor uses timestamps, not original-video playback or a frame preview.
 
 ## USB playback preview
 

@@ -4,6 +4,16 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [2.3.0] — 2026-12-16
+
+### Added
+- TRIM panel with source duration detection, IN/OUT sliders, exact timestamp fields, highlighted retained range and full-movie reset.
+- Apply a contiguous range before conversion; chapter offsets, space estimates, progress and test mode use the selected source range.
+- Source-specific saved trim settings with size and modification time checks. New source selection resets the range.
+- Trim validation, chapter-offset and actual encoding tests.
+
+The original source is not changed. The existing Kenwood output profiles and verified USB player remain intact.
+
 ## [2.2.0] — 2026-12-16
 
 ### Added
@@ -125,3 +135,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [2.1.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.1.0
 
 [2.2.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.2.0
+
+[2.3.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v2.3.0

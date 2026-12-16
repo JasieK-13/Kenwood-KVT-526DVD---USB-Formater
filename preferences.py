@@ -4,6 +4,7 @@ import math
 import os
 from pathlib import Path
 import tempfile
+from trim_range import normalize_record
 
 DEFAULTS={'profile':'MPEG-2','chapter':'15 minutes','test':True,'colour':'Cyan',
           'scanlines':True,'brightness':1.0,'movie':'','usb':None,'height':700}
@@ -29,6 +30,8 @@ def normalize(raw):
         label,fs,serial=usb
         if isinstance(label,str) and fs in ('FAT','FAT16','FAT32') and type(serial) is int and 0<serial<=0xffffffff:
             result['usb']=[label,fs,serial]
+    trim=normalize_record(raw.get('trim'))
+    if trim is not None:result['trim']=trim
     return result
 
 def load(path):

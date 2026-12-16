@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, font, messagebox
 from datetime import datetime
 from player_ui import Player
+from trim_ui import Trim
 
 W,H=784,700
 TRANSPARENT_KEY='#ff00ff'
@@ -30,8 +31,8 @@ def configure_window(root):
     return FALLBACK_BG
 
 PALETTE={'Cyan':'#00bed0','Red':'#e5393c','Green':'#55ba65','Amber':'#e0a23e'}
-PAGES=('usb','video','setup','help')
-TITLES={'usb':'USB Converter','video':'USB Player','setup':'Display SETUP','help':'Information'}
+PAGES=('usb','trim','video','setup','help')
+TITLES={'usb':'USB Converter','trim':'Trim Source Video','video':'USB Player','setup':'Display SETUP','help':'Information'}
 CHAPTERS=['5 minutes','15 minutes','30 minutes','Whole movie (split if needed)']
 
 def fit(width,height):
@@ -71,7 +72,9 @@ class RadioView:
         self.c.option_add('*TCombobox*Listbox.foreground','#eeeeee')
         self.set_style()
         self.player=Player(self)
+        self.trim=Trim(self)
         self.build()
+        self.trim.build()
         self.c.bind('<Configure>',self.resize)
         app.progress.trace_add('write',self.update_percent)
         app.mode.trace_add('write',self.update_specs)
@@ -125,7 +128,8 @@ class RadioView:
         a.install=self.button('Install FFmpeg',a.install_ffmpeg,63,350,120,25)
         self.add(a.help_icon(c,'Install FFmpeg','ffmpeg'),190,353,19,19)
         a.ffmpeg_note=self.add(ttk.Label(c,text='Checking...',style='Radio.TLabel',anchor='w'),217,350,154,25)
-        self.button('PREVIEW USB',lambda:self.show('video'),400,350,145,25)
+        self.button('TRIM',lambda:self.show('trim'),378,350,75,25)
+        self.button('PREVIEW USB',lambda:self.show('video'),460,350,105,25)
         self.colour_var=tk.StringVar(value=a.settings['colour'])
         colour=self.add(ttk.Combobox(c,textvariable=self.colour_var,values=list(PALETTE),state='readonly',font=self.font,style='Radio.TCombobox'),405,100,205,29,'setup')
         colour.bind('<<ComboboxSelected>>',lambda e:self.change_colour())
@@ -339,18 +343,21 @@ class RadioView:
         self.text(56,44,TITLES[self.page],29,'#f1f3f3')
         self.rect(644,43,82,34,'#030404')
         self.clock_item=self.text(685,60,datetime.now().strftime('%H:%M'),23,'#f4f4f4',False,'center','Consolas')
-        for i,(key,label) in enumerate(zip(PAGES,('CONVERT','PLAYER','SETUP','INFO'))):
-            x=644;y=81+i*75
-            self.gradient(x,y,82,75,[(0,'#25292b'),(.42,'#090b0c'),(1,'#010202')])
-            self.line([(x,y+74),(x+82,y+74)],'#474b4d')
+        for i,(key,label) in enumerate(zip(PAGES,('CONVERT','TRIM','PLAYER','SETUP','INFO'))):
+            x=644;y=81+i*60
+            self.gradient(x,y,82,60,[(0,'#25292b'),(.42,'#090b0c'),(1,'#010202')])
+            self.line([(x,y+59),(x+82,y+59)],'#474b4d')
             col=a if self.page==key else '#b3c4cb'
-            cx=x+41;cy=y+29
+            cx=x+41;cy=y+22
             if key=='usb':
                 self.line([(cx,cy+13),(cx,cy-13),(cx-4,cy-8)],col,2)
                 self.line([(cx,cy-13),(cx+4,cy-8)],col,2)
                 self.line([(cx,cy+4),(cx-8,cy-3),(cx-8,cy-7)],col,2)
                 self.line([(cx,cy+9),(cx+8,cy+1),(cx+8,cy-7)],col,2)
                 self.oval(cx-10,cy-11,4,4,col);self.rect(cx+6,cy-11,4,4,col);self.oval(cx-2,cy+11,4,4,col)
+            elif key=='trim':
+                self.oval(cx-12,cy-9,10,10,'',col,1.5);self.oval(cx-12,cy+1,10,10,'',col,1.5)
+                self.line([(cx-3,cy-3),(cx+13,cy+10)],col,2);self.line([(cx-3,cy+4),(cx+13,cy-10)],col,2)
             elif key=='video':
                 self.rect(cx-14,cy-11,28,21,'',col,1.5);self.poly([(cx-4,cy-6),(cx+6,cy),(cx-4,cy+6)],col)
                 self.line([(cx,cy+10),(cx,cy+14)],col);self.line([(cx-7,cy+14),(cx+7,cy+14)],col)
@@ -360,12 +367,12 @@ class RadioView:
                     self.rect(cx+dx-3,cy+dy-3,6,6,'#151d20',col)
             else:
                 self.oval(cx-12,cy-12,24,24,'',col,1.5);self.line([(cx,cy-1),(cx,cy+7)],col,2);self.oval(cx-1,cy-7,2,2,col)
-            self.text(cx,y+55,label,10,col,False,'center')
-            if self.page==key:self.poly([(x+8,y+68),(x+75,y+68),(x+72,y+71),(x+6,y+71)],'#da2528')
-            self.hit(x,y,82,75,lambda k=key:self.show(k),key)
+            self.text(cx,y+45,label,10,col,False,'center')
+            if self.page==key:self.poly([(x+8,y+53),(x+75,y+53),(x+72,y+56),(x+6,y+56)],'#da2528')
+            self.hit(x,y,82,60,lambda k=key:self.show(k),key)
         self.rect(50,381,676,41,'#060606')
         for y in range(383,421,7):self.line([(50,y),(726,y)],'#252525')
-        footer={'usb':'USB    PAL    •    VIDEO ENCODER','video':'USB PLAYBACK / VERIFIED MPG','setup':'DISPLAY SETTINGS','help':'USER INFORMATION'}[self.page]
+        footer={'usb':'USB  PAL  |  '+self.trim.summary(),'trim':'SOURCE RANGE / IN - OUT','video':'USB PLAYBACK / VERIFIED MPG','setup':'DISPLAY SETTINGS','help':'USER INFORMATION'}[self.page]
         self.text(388,401,footer,11,'#d6dadd',False,'center')
         for x,d in [(56,-1),(651,1)]:
             self.rect(x,385,69,34,'#151b1d',a,1.5)
@@ -380,6 +387,8 @@ class RadioView:
                 self.text(63,y+5,label,14)
             self.percent_item=self.text(632,288,f'{self.app.progress.get():.0f}%',12,'#d0dddd',False,'e','Consolas')
             self.text(632,362,'v'+self.version,11,'#cbd4d5',False,'e')
+        elif self.page=='trim':
+            self.trim.draw()
         elif self.page=='video':
             self.player.draw()
         elif self.page=='setup':
@@ -430,6 +439,7 @@ class RadioView:
         for tip in self.app.help_tips.values():tip.hide()
         if self.page=='video' and page!='video':self.player.leave()
         self.page=page;self.redraw()
+        if page=='trim':self.trim.load()
 
     def move(self,d):
         self.show(PAGES[(PAGES.index(self.page)+d)%len(PAGES)])
