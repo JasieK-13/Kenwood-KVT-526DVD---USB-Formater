@@ -14,8 +14,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install FFmpeg for tests
@@ -27,6 +27,13 @@ jobs:
         run: |
           python -m compileall -q KenwoodConverter.py radio_ui.py tests
           python -m unittest discover -s tests -v
+      - name: Smoke test source GUI
+        run: |
+          $env:KENWOOD_SMOKE_LOG = "$PWD\source-smoke.log"
+          python KenwoodConverter.py --smoke-test
+          $code = $LASTEXITCODE
+          if (Test-Path $env:KENWOOD_SMOKE_LOG) { Get-Content $env:KENWOOD_SMOKE_LOG }
+          if ($code -ne 0) { throw "Source GUI failed: $code" }
       - name: Build portable EXE
         run: |
           python -m pip install -r requirements-build.txt
@@ -34,15 +41,23 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onefile --windowed --version-file windows_version_info.txt --name KenwoodConverter KenwoodConverter.py
       - name: Smoke test packaged GUI and checksum
         run: |
+          $env:KENWOOD_SMOKE_LOG = "$PWD\packaged-smoke.log"
           $p = Start-Process -FilePath "$PWD\dist\KenwoodConverter.exe" -ArgumentList '--smoke-test' -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'GUI smoke test timed out' }
+          if (-not $p.WaitForExit(60000)) {
+            $p.Kill()
+            if (Test-Path $env:KENWOOD_SMOKE_LOG) { Get-Content $env:KENWOOD_SMOKE_LOG }
+            throw 'GUI smoke test timed out'
+          }
+          if (Test-Path $env:KENWOOD_SMOKE_LOG) { Get-Content $env:KENWOOD_SMOKE_LOG }
           if ($p.ExitCode -ne 0) { throw "GUI failed: $($p.ExitCode)" }
+          if (-not (Test-Path $env:KENWOOD_SMOKE_LOG)) { throw 'GUI test log missing' }
+          if (-not (Select-String -Path $env:KENWOOD_SMOKE_LOG -SimpleMatch 'GUI smoke test passed')) { throw 'GUI test did not complete' }
           $version = (python -c "from version import VERSION; print(VERSION)").Trim()
           if ((Get-Item dist\KenwoodConverter.exe).VersionInfo.ProductVersion -ne $version) { throw 'EXE version metadata mismatch' }
           $version | Set-Content dist\VERSION.txt -Encoding ascii
           $hash = (Get-FileHash dist\KenwoodConverter.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  KenwoodConverter.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: KenwoodConverter-Windows-x64
           path: |
@@ -57,7 +72,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: KenwoodConverter-Windows-x64
           path: release

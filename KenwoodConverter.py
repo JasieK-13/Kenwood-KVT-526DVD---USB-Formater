@@ -391,112 +391,164 @@ class App:
         if self.busy: messagebox.showinfo('Conversion running','Cancel first and wait for cleanup before closing.',parent=self.root); return
         self.root.destroy()
 
+def smoke_test(root):
+    """Exercise the real window; exceptions must fail CI without a modal."""
+    app=App(root,auto_check=False)
+    root.geometry('784x700+40+40')
+    root.update()
+    app.radio.redraw()
+    root.update_idletasks()
+    assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+    app.set_ffmpeg_state('missing')
+    assert app.install.instate(['!disabled']) and app.go.instate(['disabled'])
+    app.set_ffmpeg_state('installing')
+    assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+    app.set_ffmpeg_state('ready',binaries())
+    assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
+    assert app.install.cget('text')=='Install FFmpeg'
+    assert app.ffmpeg_note.cget('text')=='Already installed'
+    app.busy=True; app.toggle()
+    assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
+    app.busy=False; app.toggle()
+    assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
+    assert f'v{VERSION}' in root.title()
+    assert root.overrideredirect()
+    if os.name=='nt':
+        assert str(root.wm_attributes('-transparentcolor')).lower()=='#ff00ff'
+        assert app.radio.c.cget('background')=='#ff00ff'
+    print('Window and dependency state verified',flush=True)
+    assert set(app.help_tips)==set(HELP_TEXT)
+    for key,tip in app.help_tips.items():
+        assert tip.message==HELP_TEXT[key]
+        assert isinstance(tip.widget,ttk.Label)
+        assert tip.widget.cget('style')=='HelpIcon.TLabel'
+        assert not tip.widget.bind('<FocusIn>')
+        tip.schedule()
+        assert tip.pending is not None
+        tip.hide()
+        assert tip.pending is None
+    root.deiconify()
+    root.geometry('784x700')
+    root.update()
+    app.radio.redraw()
+    root.update()
+    assert len({w.winfo_rootx() for w in (app.entry,app.usb,app.profile,app.ch)})==1
+    assert len({app.help_tips[k].widget.winfo_rootx() for k in ('movie','usb','profile','chapters','test')})==1
+    install_width=app.install.winfo_width()
+    note_width=app.ffmpeg_note.winfo_width()
+    for state,label in [('checking','Checking...'),('missing','Not installed'),('installing','Installing...'),('ready','Already installed')]:
+        app.set_ffmpeg_state(state)
+        root.update_idletasks()
+        assert app.ffmpeg_note.cget('text')==label
+        assert app.install.cget('text')=='Install FFmpeg'
+        assert app.install.winfo_width()==install_width
+        assert app.ffmpeg_note.winfo_width()==note_width
+    # Real view navigation and geometry, including a non-proportional window.
+    for size in ('784x700','620x650','1000x720'):
+        root.geometry(size+'+40+40'); root.update_idletasks(); app.radio.redraw(); root.update_idletasks()
+        for page in ('video','setup','help','usb'):
+            app.radio.show(page); root.update()
+            assert app.radio.page==page
+            assert abs(784*app.radio.scale/(700*app.radio.scale)-784/700)<1e-9
+            for item,widget,x,y,w,h,owner in app.radio.windows:
+                assert app.radio.c.itemcget(item,'state')==('normal' if owner==page else 'hidden')
+                if owner==page:
+                    assert x+w<=644 and y+h<=381
+    print('Panel layout and resize verified',flush=True)
+    app.radio.colour_var.set('Red'); app.radio.change_colour()
+    assert app.radio.accent=='#e5393c'
+    app.radio.reset_appearance()
+    assert app.radio.accent=='#00bed0'
+    app.radio.chapter_step(-1); assert app.chapter.get()=='5 minutes'
+    app.radio.chapter_step(1); assert app.chapter.get()=='15 minutes'
+    app.mode.set('MPEG-1'); app.radio.auto_profile(); assert app.mode.get()=='MPEG-2'
+    root.update()
+    tip=app.help_tips['profile']
+    tip.widget.event_generate('<Enter>')
+    assert tip.pending is not None
+    tip.show()
+    assert tip.popup is not None and tip.popup.winfo_exists()
+    tip.widget.event_generate('<ButtonPress-1>')
+    assert tip.popup is None and tip.pending is None
+    tip.widget.event_generate('<Enter>')
+    tip.show()
+    tip.widget.event_generate('<Leave>')
+    assert tip.popup is None and tip.pending is None
+    print('Tooltip and appearance verified',flush=True)
+    # Exercise actual hit regions and ensure closing is blocked during writes.
+    from types import SimpleNamespace
+    def pointer(x,y,dx=0,dy=0):
+        px,py=app.radio.coords([x,y])
+        return SimpleNamespace(x=round(px),y=round(py),
+                               x_root=root.winfo_rootx()+round(px)+dx,
+                               y_root=root.winfo_rooty()+round(py)+dy)
+    assert app.radio.pointer_region(pointer(100,15))[0]=='move'
+    assert app.radio.pointer_region(pointer(776,690))[0]=='resize'
+    assert app.radio.pointer_region(pointer(448,525))[0]=='button'
+    moves=[]
+    original_move=app.radio.move_window
+    app.radio.move_window=lambda x,y:moves.append((x,y))
+    try:
+        app.radio.click(pointer(100,15))
+        app.radio.drag_motion(pointer(100,15,30,20))
+        assert moves==[(root.winfo_x()+30,root.winfo_y()+20)], moves
+        app.radio.drag_end()
+    finally:
+        app.radio.move_window=original_move
+    assert app.radio.drag is None
+    warnings=[]
+    original_warning=messagebox.showinfo
+    app.busy=True
+    try:
+        messagebox.showinfo=lambda *args,**kwargs:warnings.append((args,kwargs))
+        app.radio.click(pointer(448,525))
+        assert len(warnings)==1
+        assert root.winfo_exists()
+    finally:
+        messagebox.showinfo=original_warning
+        app.busy=False
+    app.radio.click(pointer(448,525))  # real physical power button exits
+    # A destroyed Tk application must reject window commands.
+    try:
+        root.winfo_exists()
+    except tk.TclError:
+        pass
+    else:
+        raise AssertionError('OFF OPEN/CLOSE did not destroy the window')
+
+def run_smoke_test():
+    import traceback
+    log=Path(os.environ.get('KENWOOD_SMOKE_LOG',str(BASE/'smoke-test.log')))
+    with log.open('w',encoding='utf-8',buffering=1) as out:
+        old_out,old_err=sys.stdout,sys.stderr
+        sys.stdout=sys.stderr=out
+        root=None
+        errors=[]
+        try:
+            print('Starting GUI smoke test',flush=True)
+            root=tk.Tk()
+            def callback_error(kind,value,tb):
+                errors.append(value)
+                traceback.print_exception(kind,value,tb,file=out)
+            root.report_callback_exception=callback_error
+            smoke_test(root)
+            if errors:raise RuntimeError(f'{len(errors)} Tk callback error(s)')
+            print('GUI smoke test passed',flush=True)
+            return 0
+        except BaseException:
+            traceback.print_exc(file=out)
+            return 1
+        finally:
+            if root is not None:
+                try:root.destroy()
+                except tk.TclError:pass
+            sys.stdout,sys.stderr=old_out,old_err
+
 if __name__=='__main__':
     if '--version' in sys.argv:
-        print(VERSION)
+        if sys.stdout is not None:print(VERSION)
         sys.exit(0)
-    root=tk.Tk()
     if '--smoke-test' in sys.argv:
-        root.withdraw()
-        app=App(root,auto_check=False)
-        root.update()
-        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
-        app.set_ffmpeg_state('missing')
-        assert app.install.instate(['!disabled']) and app.go.instate(['disabled'])
-        app.set_ffmpeg_state('installing')
-        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
-        app.set_ffmpeg_state('ready',binaries())
-        assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
-        assert app.install.cget('text')=='Install FFmpeg'
-        assert app.ffmpeg_note.cget('text')=='Already installed'
-        app.busy=True; app.toggle()
-        assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
-        app.busy=False; app.toggle()
-        assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
-        assert f'v{VERSION}' in root.title()
-        assert root.overrideredirect()
-        if os.name=='nt':
-            assert root.wm_attributes('-transparentcolor').lower()=='#ff00ff'
-            assert app.radio.c.cget('background')=='#ff00ff'
-        assert set(app.help_tips)==set(HELP_TEXT)
-        for key,tip in app.help_tips.items():
-            assert tip.message==HELP_TEXT[key]
-            assert isinstance(tip.widget,ttk.Label)
-            assert tip.widget.cget('style')=='HelpIcon.TLabel'
-            assert not tip.widget.bind('<FocusIn>')
-            tip.schedule()
-            assert tip.pending is not None
-            tip.hide()
-            assert tip.pending is None
-        root.deiconify()
-        root.geometry('784x700')
-        root.update()
-        app.radio.redraw()
-        root.update()
-        assert len({w.winfo_rootx() for w in (app.entry,app.usb,app.profile,app.ch)})==1
-        assert len({app.help_tips[k].widget.winfo_rootx() for k in ('movie','usb','profile','chapters','test')})==1
-        install_width=app.install.winfo_width()
-        note_width=app.ffmpeg_note.winfo_width()
-        for state,label in [('checking','Checking...'),('missing','Not installed'),('installing','Installing...'),('ready','Already installed')]:
-            app.set_ffmpeg_state(state)
-            root.update_idletasks()
-            assert app.ffmpeg_note.cget('text')==label
-            assert app.install.cget('text')=='Install FFmpeg'
-            assert app.install.winfo_width()==install_width
-            assert app.ffmpeg_note.winfo_width()==note_width
-        # Real view navigation and geometry, including a non-proportional window.
-        for size in ('784x700','620x650','1000x720'):
-            root.geometry(size); root.update()
-            for page in ('video','setup','help','usb'):
-                app.radio.show(page); root.update()
-                assert app.radio.page==page
-                assert abs(784*app.radio.scale/(700*app.radio.scale)-784/700)<1e-9
-                for item,widget,x,y,w,h,owner in app.radio.windows:
-                    assert app.radio.c.itemcget(item,'state')==('normal' if owner==page else 'hidden')
-                    if owner==page:
-                        assert x+w<=644 and y+h<=381
-        app.radio.colour_var.set('Red'); app.radio.change_colour()
-        assert app.radio.accent=='#e5393c'
-        app.radio.reset_appearance()
-        assert app.radio.accent=='#00bed0'
-        app.radio.chapter_step(-1); assert app.chapter.get()=='5 minutes'
-        app.radio.chapter_step(1); assert app.chapter.get()=='15 minutes'
-        app.mode.set('MPEG-1'); app.radio.auto_profile(); assert app.mode.get()=='MPEG-2'
-        root.update()
-        tip=app.help_tips['profile']
-        tip.widget.event_generate('<Enter>')
-        assert tip.pending is not None
-        tip.show()
-        assert tip.popup is not None and tip.popup.winfo_exists()
-        tip.widget.event_generate('<ButtonPress-1>')
-        assert tip.popup is None and tip.pending is None
-        tip.widget.event_generate('<Enter>')
-        tip.show()
-        tip.widget.event_generate('<Leave>')
-        assert tip.popup is None and tip.pending is None
-        # Exercise actual hit regions and ensure closing is blocked during writes.
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        def pointer(x,y,dx=0,dy=0):
-            px,py=app.radio.coords([x,y])
-            return SimpleNamespace(x=round(px),y=round(py),
-                                   x_root=root.winfo_rootx()+round(px)+dx,
-                                   y_root=root.winfo_rooty()+round(py)+dy)
-        assert app.radio.pointer_region(pointer(100,15))[0]=='move'
-        assert app.radio.pointer_region(pointer(776,690))[0]=='resize'
-        assert app.radio.pointer_region(pointer(448,525))[0]=='button'
-        with patch.object(app.radio,'move_window') as move:
-            app.radio.click(pointer(100,15))
-            app.radio.drag_motion(pointer(100,15,30,20))
-            move.assert_called_once_with(root.winfo_x()+30,root.winfo_y()+20)
-            app.radio.drag_end()
-        assert app.radio.drag is None
-        app.busy=True
-        with patch.object(messagebox,'showinfo') as warning:
-            app.radio.click(pointer(448,525))
-            warning.assert_called_once()
-            assert root.winfo_exists()
-        app.busy=False
-        app.radio.click(pointer(448,525))  # real physical power button exits
-    else:
-        App(root); root.mainloop()
+        sys.exit(run_smoke_test())
+    root=tk.Tk()
+    App(root); root.mainloop()

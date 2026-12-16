@@ -13,6 +13,7 @@ Versions follow major.minor.patch: major changes for breaking changes, minor for
 - Drag the top monitor casing to move the window; drag the lower-right edge to resize proportionally.
 - Alt+F4 remains a backup exit shortcut. Closing is blocked during active conversion until cancellation/cleanup completes.
 - Added packaged GUI checks for the transparent window, drag hit regions and safe physical power-button exit.
+- Corrected the startup test for the visible borderless window; source and packaged tests now report tracebacks without blocking on a hidden error dialog. Updated CI actions to Node.js 24-compatible versions.
 
 The radio artwork, conversion engine, encoding profiles and USB safety checks are unchanged. Transparency depends on Windows colour-key support; a dark exterior is retained when unavailable.
 

@@ -231,7 +231,9 @@ class RadioView:
 
     def hover(self,event):
         kind,_=self.pointer_region(event)
-        self.c.configure(cursor={'move':'fleur','resize':'size_nw_se' if sys.platform=='win32' else 'bottom_right_corner','button':'hand2'}.get(kind,''))
+        cursor={'move':'fleur','resize':'bottom_right_corner','button':'hand2'}.get(kind,'')
+        try:self.c.configure(cursor=cursor)
+        except tk.TclError:self.c.configure(cursor='')
 
     def hardware(self):
         a=self.accent
@@ -396,6 +398,8 @@ class RadioView:
             self.text(66,355,'Independent project — not affiliated with Kenwood.',11,'#b8c7ca')
 
     def redraw(self):
+        if self.pending is not None:
+            self.root.after_cancel(self.pending)
         self.pending=None
         self.scale,self.ox,self.oy=fit(self.c.winfo_width(),self.c.winfo_height())
         for f,n in [(self.font,14),(self.smallfont,12),(self.infofont,15)]:
