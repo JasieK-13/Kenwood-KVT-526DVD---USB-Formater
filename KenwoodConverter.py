@@ -517,7 +517,15 @@ def smoke_test(root,settings_file):
                 assert app.radio.c.itemcget(item,'state')==('normal' if owner==page else 'hidden')
                 if owner==page:
                     assert x+w<=644 and y+h<=381
-    print('Panel layout and resize verified',flush=True)
+    app.radio.show('video'); app.radio.player.show_film(); root.update_idletasks()
+    assert app.radio.player.image_item is not None
+    app.radio.player.flip_overlay(); assert not app.radio.player.overlay
+    app.radio.player.fnc(); assert app.radio.player.overlay
+    app.radio.player.controls(); app.radio.player.list_view(); root.update_idletasks()
+    app.radio.show('usb'); root.update_idletasks()
+    import sounddevice
+    assert sounddevice.get_portaudio_version()[0]>0
+    print('Panel layout, playback controls and audio library verified',flush=True)
     app.radio.colour_var.set('Red'); app.radio.change_colour()
     assert app.radio.accent=='#e5393c'
     app.radio.reset_appearance()

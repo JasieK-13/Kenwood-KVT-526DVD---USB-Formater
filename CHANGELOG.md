@@ -12,7 +12,7 @@ Versions follow major.minor.patch: major changes for breaking changes, minor for
 - Conversion manifest with per-file SHA-256, size, profile and duration; only recorded, verified files are offered. Older outputs require reconversion.
 - Optional full decode check and persistent playback position, volume and display choices.
 - Playback and conversion are mutually exclusive; USB removal and exit stop the decoder first.
-- Playback catalogue, validation, decoder command and persistence tests.
+- Playback catalogue, validation, decoder command and persistence tests, plus actual MPEG-1/MPEG-2 encoding and dual-pipe video/PCM decoding tests. Packaged GUI smoke test checks overlay controls and PortAudio library availability (not a physical sound device).
 
 The approved radio artwork, encoding profiles and non-overwriting copy behaviour are retained. The manifest is a checksum record, not signed provenance. Software preview is not a guarantee of physical receiver compatibility.
 

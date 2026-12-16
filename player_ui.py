@@ -78,7 +78,7 @@ class Player:
             drive=self.a.dev[idx]
             self.check(drive)
         except Exception as e:self.notify(str(e));return
-        self.drive=drive;self.folders=[];self.frame=None;self.fi=self.i=0;self.pos=0;self.suspended=False
+        self.drive=drive;self.folders=[];self.frame=None;self.fi=self.i=0;self.pos=0;self.duration=0;self.suspended=False
         self.state='scanning';self.notify('Reading converter manifests...')
         def scan(cancel):
             self.check(drive);result=core.catalogue(drive[0],cancel);self.check(drive);return result
@@ -101,7 +101,7 @@ class Player:
             self.stop();self.notify('Paused — waiting for decoder to stop' if self.active() else 'Paused')
         elif not self.active():self.play()
     def select(self,f,i):
-        if self.suspended or not self.folders:return
+        if self.suspended or not self.folders or self.a.busy:return
         if self.active():
             self.stop();self.pending=('select',f,i);self.notify('Changing file...');return
         self.fi=f;self.i=i;self.pos=0;self.frame=None;self.duration=self.current()['duration'];self.save()
@@ -251,7 +251,13 @@ class Player:
         r=self.r
         if not r.c.type(self.image_item):return
         x,y,w,h=self.image_box
+        # Windows colour-key transparency must apply to the outer casing only.
+        # RGB triplets equal to the magenta key are replaced in the frame.
         img=Image.frombytes('RGB',(core.WIDTH,core.HEIGHT),self.frame)
+        from PIL import ImageChops
+        red,green,blue=img.split()
+        mask=ImageChops.multiply(ImageChops.multiply(red.point(lambda x:255 if x==255 else 0),green.point(lambda x:255 if x==0 else 0)),blue.point(lambda x:255 if x==255 else 0))
+        img.paste((255,0,254),mask=mask)
         img=img.resize((max(1,round(w*r.scale)),max(1,round(h*r.scale))),Image.Resampling.NEAREST)
         self.photo=ImageTk.PhotoImage(img,master=r.root)
         r.c.itemconfigure(self.image_item,image=self.photo)

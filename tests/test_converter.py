@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 import subprocess
 import KenwoodConverter as k
+import playback as playback
 
 class DependencyTests(unittest.TestCase):
     def test_ready_pair(self):
@@ -80,5 +81,19 @@ class EncodingTests(unittest.TestCase):
                     k.run_encode(k.command(ff,src,out,v,a,1,2,1000,mode),2,lambda _:None,threading.Event())
                     k.validate(fp,out,mode,2)
                     subprocess.run([ff,'-v','error','-xerror','-i',str(out),'-f','null','-'],check=True)
+                    entry=playback.record(out,mode,2)
+                    self.assertGreater(playback.verify(fp,out,entry),0)
+                    playback.full_decode(ff,out,threading.Event())
+                    if not silent:
+                        # Exercise the same two FFmpeg pipes used by the real player.
+                        # CI has no guaranteed physical sound device, so capture PCM.
+                        decoded=subprocess.run(playback.decode_command(ff,out,0,mode),
+                                               capture_output=True,timeout=25,check=True)
+                        frame_size=playback.WIDTH*playback.HEIGHT*3
+                        self.assertGreater(len(decoded.stdout),frame_size*25)
+                        self.assertEqual(len(decoded.stdout)%frame_size,0)
+                        self.assertGreater(len(decoded.stderr),48000*4)
+                        self.assertEqual(len(decoded.stderr)%4,0)
+                        self.assertTrue(any(decoded.stderr))
 
 if __name__=='__main__': unittest.main()
