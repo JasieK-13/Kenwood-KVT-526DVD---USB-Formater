@@ -7,6 +7,29 @@ from unittest.mock import patch
 import subprocess
 import KenwoodConverter as k
 
+class DependencyTests(unittest.TestCase):
+    def test_ready_pair(self):
+        pair=('ffmpeg','ffprobe')
+        responses=[subprocess.CompletedProcess([],0,stdout='ffmpeg version test'),
+                   subprocess.CompletedProcess([],0,stdout='ffprobe version test')]
+        with patch.object(k,'binary_candidates',return_value=iter([pair])), patch.object(k.subprocess,'run',side_effect=responses):
+            self.assertEqual(k.binaries(),pair)
+    def test_missing_pair(self):
+        with patch.object(k,'binary_candidates',return_value=iter([])):
+            with self.assertRaises(RuntimeError): k.binaries()
+    def test_broken_probe(self):
+        responses=[subprocess.CompletedProcess([],0,stdout='ffmpeg version test'),
+                   subprocess.CompletedProcess([],1,stdout='')]
+        with patch.object(k,'binary_candidates',return_value=iter([('ffmpeg','ffprobe')])), patch.object(k.subprocess,'run',side_effect=responses):
+            with self.assertRaises(RuntimeError): k.binaries()
+    def test_timeout_falls_back(self):
+        pairs=[('badff','badfp'),('ffmpeg','ffprobe')]
+        responses=[subprocess.TimeoutExpired('badff',5),
+                   subprocess.CompletedProcess([],0,stdout='ffmpeg version test'),
+                   subprocess.CompletedProcess([],0,stdout='ffprobe version test')]
+        with patch.object(k,'binary_candidates',return_value=iter(pairs)), patch.object(k.subprocess,'run',side_effect=responses):
+            self.assertEqual(k.binaries(),pairs[1])
+
 class PlanningTests(unittest.TestCase):
     def test_long_movie(self):
         for free in (1_000_000_000,2_000_000_000,4_000_000_000,8_000_000_000):

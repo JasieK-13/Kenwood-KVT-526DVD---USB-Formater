@@ -4,6 +4,18 @@ All notable changes to Kenwood USB Movie Converter will be recorded here.
 
 Versions follow major.minor.patch: major changes for breaking changes, minor for new features, and patch for fixes. A published version is preserved as its own GitHub release.
 
+## [1.2.0] — 2026-12-16
+
+### Added
+- Automatically checks for working FFmpeg and FFprobe when the program opens, without blocking the interface.
+- Greys out the install button and displays **FFmpeg already installed** when both tools are ready.
+- Rechecks after installation, after Refresh, and periodically while FFmpeg is missing.
+- Reads updated Windows PATH entries to detect new installations without a restart in normal cases.
+- Prevents conversion until both tools are ready. Installation still requires user approval.
+- Tests for dependency detection and button states.
+
+The conversion engine, chapter splitting and USB safety checks are unchanged.
+
 ## [1.1.0] — 2026-12-16
 
 ### Added
@@ -41,3 +53,5 @@ The unversioned build-1 and build-2 releases are retained as historical builds o
 [1.0.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.0.0
 
 [1.1.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.1.0
+
+[1.2.0]: https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/tag/v1.2.0

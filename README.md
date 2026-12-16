@@ -9,10 +9,11 @@ This little Windows app takes care of the conversion for you. Just choose a vide
 
 ## Versions
 
-**Latest project version: v1.1.0 — in-app help update.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
+**Latest project version: v1.2.0 — automatic FFmpeg detection.** [Download the latest published EXE](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) (new versions appear there once their builds pass).
 
 | Version | Summary |
 | --- | --- |
+| v1.2.0 | Automatically checks whether FFmpeg is ready, greys out the install button when installed, and rechecks after installation. |
 | v1.1.0 | Added small information icons beside the main settings. Hover for quick explanations or click to read the help in a separate window. |
 | v1.0.0 | First version: automatic movie conversion and USB copying, adjustable chapters, storage-aware compression, MPEG-1/2 profiles and a 60-second test mode. |
 | build-1 / build-2 | Earlier unversioned builds of the same base application; retained for reference. |
@@ -22,7 +23,7 @@ See the [full changelog](CHANGELOG.md) for details. The version number is visibl
 ## Getting started
 
 1. Open the [latest release](https://github.com/JasieK-13/Kenwood-KVT-526DVD---USB-Formater/releases/latest) and download **KenwoodConverter.exe** under Assets.
-2. Open the app. If it asks for FFmpeg, click **Install FFmpeg**, follow the installation prompts and restart the app.
+2. Open the app. It automatically checks for FFmpeg. If the button says **FFmpeg already installed**, you're ready. Otherwise click **Install FFmpeg** and follow the prompts; the app checks again after installation. No restart is normally needed.
 3. Plug in your USB stick. It should have one FAT32 partition.
 4. Browse for your movie and select the USB drive.
 5. Keep MPEG-2 selected and choose a chapter length.
@@ -74,7 +75,7 @@ If Windows shows your stick as NTFS or exFAT, the converter will refuse to write
 
 | Problem | What to try |
 | --- | --- |
-| FFmpeg is missing | Click Install FFmpeg and restart the app. If WinGet is unavailable, get a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and put ffmpeg.exe and ffprobe.exe beside the converter. |
+| FFmpeg is missing | Click Install FFmpeg and follow the prompts; the app rechecks when installation finishes. If WinGet is unavailable, get a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and put ffmpeg.exe and ffprobe.exe beside the converter, then click Refresh. |
 | USB doesn't appear | Plug it in again and click Refresh. The app deliberately excludes drives Windows reports as fixed disks. |
 | Video won't play | Try a 60-second sample using the MPEG-1 profile instead. |
 | Not enough space | Free up space on your USB or use a larger stick. Also check free space on your PC for temporary files. |
