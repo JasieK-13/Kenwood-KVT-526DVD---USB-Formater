@@ -185,12 +185,12 @@ HELP_TEXT = {
     'profile': 'MPEG-2 (recommended): higher-resolution PAL video at 720 × 576. Start with this option. MPEG-1: lower-resolution PAL video at 352 × 288; try it if MPEG-2 does not play properly on your radio. Both profiles convert the sound automatically.',
     'chapters': 'Splits a movie into numbered video files. On the Kenwood, previous/next can skip between these files because in-video fast-forward and rewind are not documented for USB. Choose 5 minutes for easier navigation, 15 minutes for a balance, 30 minutes for fewer files, or Whole movie for as few files as possible (large files may still be split).',
     'test': 'When ticked, only the first 60 seconds (or the entire video if shorter) are converted and copied into a separate test folder. Check picture and sound on your Kenwood before converting a long movie. Untick this option to convert the full video.',
-    'ffmpeg': 'FFmpeg is the tool that converts the video and sound. The app checks for both FFmpeg and FFprobe automatically. If they are ready, the install button is greyed out. Otherwise click Install FFmpeg and follow the Windows prompts. The app checks again when installation finishes. You can also click Refresh to recheck.'
+    'ffmpeg': 'FFmpeg is the tool that converts the video and sound. The app checks for both FFmpeg and FFprobe automatically. If they are ready, the Install FFmpeg button is greyed out and the status beside it says Already installed. Otherwise click Install FFmpeg and follow the Windows prompts. The app checks again when installation finishes. You can also click Refresh to recheck.'
 }
 
 
 class HelpTip:
-    """A delayed, non-interactive hover tooltip with optional click-to-read help."""
+    """A delayed, hover-only tooltip; never opens a modal dialog."""
     def __init__(self, widget, heading, message):
         self.widget = widget
         self.heading = heading
@@ -199,8 +199,7 @@ class HelpTip:
         self.popup = None
         widget.bind('<Enter>', self.schedule, add='+')
         widget.bind('<Leave>', self.hide, add='+')
-        widget.bind('<FocusIn>', self.schedule, add='+')
-        widget.bind('<FocusOut>', self.hide, add='+')
+        widget.bind('<ButtonPress>', self.hide, add='+')
         widget.bind('<Unmap>', self.hide, add='+')
         widget.bind('<Destroy>', self.hide, add='+')
         widget.bind('<Escape>', self.hide, add='+')
@@ -257,10 +256,6 @@ class HelpTip:
                 pass
             self.popup = None
 
-    def open_dialog(self):
-        self.hide()
-        messagebox.showinfo(self.heading, self.message, parent=self.widget.winfo_toplevel())
-
 
 class App:
     def __init__(self,root,auto_check=True):
@@ -269,33 +264,46 @@ class App:
         self.ffmpeg_state='checking'; self.ffmpeg_paths=None; self.ffmpeg_checking=False; self.installer=None
         self.path=tk.StringVar(); self.mode=tk.StringVar(value='MPEG-2'); self.chapter=tk.StringVar(value='15 minutes'); self.test=tk.BooleanVar(value=True); self.status=tk.StringVar(value='Choose a movie and USB stick. Start with a 60-second test.'); self.progress=tk.DoubleVar()
         f=ttk.Frame(root,padding=20); f.pack(fill='both',expand=True); f.columnconfigure(1,weight=1)
+        ttk.Style(root).configure('HelpIcon.TLabel',foreground='#52677e',font=('Segoe UI Symbol',11),padding=0,borderwidth=0,relief='flat')
         ttk.Label(f,text=f'Kenwood USB Movie Converter v{VERSION}',font=('Segoe UI',19,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,4)); ttk.Label(f,text='KVT-526DVD | PAL video | No drive formatting or firmware changes').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
-        self.help_label(f,'Movie file','movie',2); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose); self.browse.grid(row=2,column=2)
-        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh_all); self.refreshbtn.grid(row=3,column=2)
+        self.help_label(f,'Movie file','movie',2); self.entry=ttk.Entry(f,textvariable=self.path); self.entry.grid(row=2,column=1,sticky='ew',padx=8); self.browse=ttk.Button(f,text='Browse...',command=self.choose,width=10); self.browse.grid(row=2,column=2,sticky='ew')
+        self.help_label(f,'USB drive','usb',3); self.usb=ttk.Combobox(f,state='readonly'); self.usb.grid(row=3,column=1,sticky='ew',padx=8); self.refreshbtn=ttk.Button(f,text='Refresh',command=self.refresh_all,width=10); self.refreshbtn.grid(row=3,column=2,sticky='ew')
         self.help_label(f,'Video profile','profile',4); self.profile=ttk.Combobox(f,textvariable=self.mode,state='readonly',values=['MPEG-2','MPEG-1']); self.profile.grid(row=4,column=1,sticky='ew',padx=8)
         self.help_label(f,'Chapter length','chapters',5); self.ch=ttk.Combobox(f,textvariable=self.chapter,state='readonly',values=['15 minutes','5 minutes','30 minutes','Whole movie (split if needed)']); self.ch.grid(row=5,column=1,sticky='ew',padx=8)
-        test_row=ttk.Frame(f); test_row.grid(row=6,column=1,sticky='w',padx=8,pady=8)
+        test_row=ttk.Frame(f); test_row.grid(row=6,column=1,columnspan=2,sticky='w',padx=8,pady=8)
         self.testbox=ttk.Checkbutton(test_row,text='Test mode: copy first 60 seconds only',variable=self.test); self.testbox.pack(side='left')
         self.help_icon(test_row,'Test mode','test').pack(side='left',padx=(5,0))
         ttk.Progressbar(f,variable=self.progress,maximum=100).grid(row=7,column=0,columnspan=3,sticky='ew',pady=(15,8)); ttk.Label(f,textvariable=self.status,wraplength=650).grid(row=8,column=0,columnspan=3,sticky='w')
-        buttons=ttk.Frame(f); buttons.grid(row=9,column=0,columnspan=3,sticky='w',pady=18); self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start); self.go.pack(side='left'); self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set); self.stop.pack(side='left',padx=8)
-        self.install=ttk.Button(buttons,text='Checking FFmpeg...',command=self.install_ffmpeg,width=23,state='disabled'); self.install.pack(side='left',padx=(8,3)); self.help_icon(buttons,'Install FFmpeg','ffmpeg').pack(side='left')
+        buttons=ttk.Frame(f)
+        buttons.grid(row=9,column=0,columnspan=3,sticky='ew',pady=18)
+        buttons.columnconfigure(2,weight=1)
+        self.go=ttk.Button(buttons,text='Convert and copy to USB',command=self.start)
+        self.go.grid(row=0,column=0,sticky='w')
+        self.stop=ttk.Button(buttons,text='Cancel',state='disabled',command=self.cancel.set)
+        self.stop.grid(row=0,column=1,sticky='w',padx=(8,0))
+        dependency=ttk.Frame(buttons)
+        dependency.grid(row=0,column=3,sticky='e',padx=(12,0))
+        self.install=ttk.Button(dependency,text='Install FFmpeg',command=self.install_ffmpeg,width=14,state='disabled')
+        self.install.pack(side='left')
+        self.help_icon(dependency,'Install FFmpeg','ffmpeg').pack(side='left',padx=(5,8))
+        self.ffmpeg_note=ttk.Label(dependency,text='Checking...',width=17,anchor='w')
+        self.ffmpeg_note.pack(side='left')
         ttk.Label(f,text='Existing files are never overwritten. Play video only when parked.\nSubtitles are not carried over; the default or first audio track is used.').grid(row=10,column=0,columnspan=3,sticky='w')
         self.refresh(); self.toggle(); root.after(150,self.poll); root.protocol('WM_DELETE_WINDOW',self.close)
         if auto_check:
             self.check_ffmpeg()
             root.after(10000,self.recheck_missing_ffmpeg)
     def help_icon(self,parent,heading,key):
-        button=ttk.Button(parent,text='ⓘ',width=3,takefocus=True)
-        tip=HelpTip(button,heading,HELP_TEXT[key])
-        button.configure(command=tip.open_dialog)
+        icon=ttk.Label(parent,text='ⓘ',style='HelpIcon.TLabel',cursor='question_arrow',takefocus=False)
+        tip=HelpTip(icon,heading,HELP_TEXT[key])
         self.help_tips[key]=tip
-        return button
+        return icon
     def help_label(self,parent,heading,key,row):
         label_row=ttk.Frame(parent)
-        label_row.grid(row=row,column=0,sticky='w',pady=6)
-        ttk.Label(label_row,text=heading).pack(side='left')
-        self.help_icon(label_row,heading,key).pack(side='left',padx=(5,0))
+        label_row.grid(row=row,column=0,sticky='ew',pady=6)
+        label_row.columnconfigure(0,weight=1)
+        ttk.Label(label_row,text=heading).grid(row=0,column=0,sticky='w',padx=(0,10))
+        self.help_icon(label_row,heading,key).grid(row=0,column=1,sticky='e')
     def set_ffmpeg_state(self,state,paths=None):
         self.ffmpeg_state=state
         self.ffmpeg_paths=paths if state=='ready' else None
@@ -353,8 +361,9 @@ class App:
         self.busy=True; self.cancel.clear(); self.progress.set(0); self.status.set('Reading source video...'); self.toggle(); threading.Thread(target=self.worker,args=(source,drive,ff,fp,mode,test,chapters),daemon=True).start()
     def toggle(self):
         for w in (self.entry,self.browse,self.refreshbtn,self.testbox): w.configure(state='disabled' if self.busy else 'normal')
-        labels={'checking':'Checking FFmpeg...', 'ready':'FFmpeg already installed', 'missing':'Install FFmpeg', 'installing':'Installing FFmpeg...'}
-        self.install.configure(text=labels[self.ffmpeg_state],state='normal' if not self.busy and self.ffmpeg_state=='missing' else 'disabled')
+        labels={'checking':'Checking...', 'ready':'Already installed', 'missing':'Not installed', 'installing':'Installing...'}
+        self.ffmpeg_note.configure(text=labels[self.ffmpeg_state])
+        self.install.configure(state='normal' if not self.busy and self.ffmpeg_state=='missing' else 'disabled')
         self.go.configure(state='normal' if not self.busy and self.ffmpeg_state=='ready' else 'disabled')
         for w in (self.usb,self.profile,self.ch): w.configure(state='disabled' if self.busy else 'readonly')
         self.stop.configure(state='normal' if self.busy else 'disabled')
@@ -419,7 +428,8 @@ if __name__=='__main__':
         assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
         app.set_ffmpeg_state('ready',binaries())
         assert app.install.instate(['disabled']) and app.go.instate(['!disabled'])
-        assert app.install.cget('text')=='FFmpeg already installed'
+        assert app.install.cget('text')=='Install FFmpeg'
+        assert app.ffmpeg_note.cget('text')=='Already installed'
         app.busy=True; app.toggle()
         assert app.install.instate(['disabled']) and app.go.instate(['disabled'])
         app.busy=False; app.toggle()
@@ -428,6 +438,9 @@ if __name__=='__main__':
         assert set(app.help_tips)==set(HELP_TEXT)
         for key,tip in app.help_tips.items():
             assert tip.message==HELP_TEXT[key]
+            assert isinstance(tip.widget,ttk.Label)
+            assert tip.widget.cget('style')=='HelpIcon.TLabel'
+            assert not tip.widget.bind('<FocusIn>')
             tip.schedule()
             assert tip.pending is not None
             tip.hide()
@@ -435,11 +448,29 @@ if __name__=='__main__':
         # Verify a real tooltip can be created, then dismissed.
         root.deiconify()
         root.update()
+        # All main form fields and their info icons must stay aligned.
+        assert len({w.winfo_rootx() for w in (app.entry,app.usb,app.profile,app.ch)})==1
+        assert len({app.help_tips[k].widget.winfo_rootx() for k in ('movie','usb','profile','chapters')})==1
+        install_width=app.install.winfo_width()
+        note_width=app.ffmpeg_note.winfo_width()
+        for state,label in [('checking','Checking...'),('missing','Not installed'),('installing','Installing...'),('ready','Already installed')]:
+            app.set_ffmpeg_state(state)
+            root.update_idletasks()
+            assert app.ffmpeg_note.cget('text')==label
+            assert app.install.cget('text')=='Install FFmpeg'
+            assert app.install.winfo_width()==install_width
+            assert app.ffmpeg_note.winfo_width()==note_width
         tip=app.help_tips['profile']
+        tip.widget.event_generate('<Enter>')
+        assert tip.pending is not None
         tip.show()
         assert tip.popup is not None and tip.popup.winfo_exists()
-        tip.hide()
-        assert tip.popup is None
+        tip.widget.event_generate('<ButtonPress-1>')
+        assert tip.popup is None and tip.pending is None
+        tip.widget.event_generate('<Enter>')
+        tip.show()
+        tip.widget.event_generate('<Leave>')
+        assert tip.popup is None and tip.pending is None
         root.destroy()
     else:
         App(root); root.mainloop()
