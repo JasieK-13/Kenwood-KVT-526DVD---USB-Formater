@@ -78,6 +78,7 @@ class Trim:
         self.set_range(lo,hi)
         self.note.set('Drag the IN/OUT sliders or enter exact times, then APPLY RANGE.')
         self.set_enabled()
+        if self.r.page=='trim':self.r.redraw()
     def set_range(self,lo,hi):
         self.sync=True
         try:

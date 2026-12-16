@@ -53,3 +53,27 @@ class TrimTests(unittest.TestCase):
             self.assertEqual(events[-1][0],'done')
             self.assertAlmostEqual([v for n,v in events if n=='progress'][-1],100)
             self.assertTrue((root/'movie TRIM'/'KENWOOD_PLAYBACK.json').exists())
+
+    def test_actual_middle_clip(self):
+        import subprocess
+        ff,fp=k.binaries()
+        with tempfile.TemporaryDirectory() as td:
+            source=Path(td)/'three_colours.mp4';out=Path(td)/'trim.mpg'
+            args=[ff,'-v','error','-y']
+            for colour in ('red','green','blue'):
+                args+=['-f','lavfi','-i',f'color=c={colour}:s=320x180:r=25:d=2']
+            args+=['-filter_complex','[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]','-map','[v]',
+                   '-c:v','libx264','-pix_fmt','yuv420p',str(source)]
+            subprocess.run(args,check=True,timeout=30)
+            duration,video,audio=k.source_info(k.probe(fp,source))
+            lo,length=tr.selection(duration,2.25,3.75)
+            k.run_encode(k.command(ff,source,out,video,audio,lo,length,1000,'MPEG-2'),length,lambda _:None,threading.Event())
+            actual,_,_=k.source_info(k.probe(fp,out))
+            self.assertLess(abs(actual-length),.25)
+            raw=subprocess.run([ff,'-v','error','-i',str(out),'-an','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],
+                               capture_output=True,check=True,timeout=30).stdout
+            self.assertGreater(len(raw),30)
+            self.assertEqual(len(raw)%3,0)
+            for r,g,b in zip(raw[::3],raw[1::3],raw[2::3]):
+                self.assertGreater(g,r+30)
+                self.assertGreater(g,b+30)
